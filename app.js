@@ -1295,7 +1295,7 @@ function setupSplash() {
 }
 
 var currentView = 'home';
-function showView(name) {
+function showView(name, skipScroll) {
   currentView = name;
   document.body.setAttribute('data-view', name);
   ['home', 'plan', 'more'].forEach(function (v) {
@@ -1307,7 +1307,27 @@ function showView(name) {
   });
   if (name === 'plan') renderPlans();
   if (name === 'more') { renderProgress(); renderSaved(); }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (!skipScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function openRegister() {
+  /* Register form lives at the bottom of the Bible view; expand + scroll to it
+     (register-card has scroll-margin-top for the frozen header). */
+  if (currentView !== 'bible') showView('bible', true);
+  var form = $('registerForm'), toggle = $('registerToggle'), card = $('registerCard');
+  if (form && form.hidden) {
+    form.hidden = false;
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+  }
+  requestAnimationFrame(function () {
+    (card || form).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  /* Focus name only on desktop, so phones don't pop the keyboard over the form. */
+  if (window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine) and (min-width:768px)').matches) {
+    setTimeout(function () {
+      var name = $('regName');
+      if (name) name.focus({ preventScroll: true });
+    }, 550);
+  }
 }
 function setupViews() {
   document.querySelectorAll('#bottomNav button').forEach(function (btn) {
@@ -1317,12 +1337,9 @@ function setupViews() {
     btn.addEventListener('click', function () { showView(btn.getAttribute('data-goto')); });
   });
   var reg = $('homeRegister');
-  if (reg) reg.addEventListener('click', function () {
-    showView('bible');
-    var form = $('registerForm');
-    if (form && form.hidden) $('registerToggle').click();
-    else if (form) form.scrollIntoView({ behavior: 'smooth' });
-  });
+  if (reg) reg.addEventListener('click', openRegister);
+  var headerReg = $('headerRegisterBtn');
+  if (headerReg) headerReg.addEventListener('click', openRegister);
   showView('home');
 }
 function openRef(bookId, chapter, verse) {

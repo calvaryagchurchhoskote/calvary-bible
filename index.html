@@ -87,6 +87,11 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
     </button>
     <button class="go-btn" type="submit">Go</button>
+    <button id="headerRegisterBtn" class="header-register-btn" type="button"
+            aria-label="Register as Believer" title="Register as Believer · ವಿಶ್ವಾಸಿಯಾಗಿ ನೋಂದಾಯಿಸಿ">
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M9 11.5A3.5 3.5 0 1 0 9 4.5a3.5 3.5 0 0 0 0 7zM3 20.5v-.8c0-3.2 2.7-4.9 6-4.9s6 1.7 6 4.9v.8H3zM17.5 7h2v3h3v2h-3v3h-2v-3h-3v-2h3V7z"/></svg>
+      <span>Register</span>
+    </button>
   </form>
   <p id="voiceNote" class="voice-note" hidden></p>
   <p id="searchStatus" class="search-status" role="status" aria-live="polite"></p>
@@ -227,7 +232,7 @@
   </nav>
 
 
-  <section class="register-card bible-only" aria-label="Believer registration">
+  <section id="registerCard" class="register-card bible-only" aria-label="Believer registration">
     <button id="registerToggle" class="register-toggle" type="button" aria-expanded="false">
       ✝ Register as Believer · <span lang="kn">ವಿಶ್ವಾಸಿಯಾಗಿ ನೋಂದಾಯಿಸಿ</span>
     </button>

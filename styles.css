@@ -471,3 +471,15 @@ html{scroll-padding-top:calc(142px + env(safe-area-inset-top))}
 .picker-card{position:static}
 main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox,.verse{scroll-margin-top:calc(142px + env(safe-area-inset-top))}
 @media(max-width:420px){.brand-church{font-size:.88rem}.brand-church-kn{font-size:.78rem}.brand-text h1{font-size:1.2rem}.brand-icon{width:36px;height:36px}}
+
+/* Register button in frozen header search row: always visible, no extra header height */
+.header-register-btn{
+  flex:0 0 auto;min-width:52px;min-height:44px;border:0;border-radius:11px;
+  background:var(--gold);color:#2b1c05;padding:3px 6px;font-weight:700;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+.header-register-btn span{font-size:.6rem;line-height:1;letter-spacing:.2px}
+.header-register-btn:active{transform:scale(.96)}
+.header-register-btn:focus-visible{outline:3px solid var(--gold-soft);outline-offset:2px}
+@media(max-width:420px){.mic-btn,.go-btn{padding:0 11px}.header-register-btn{min-width:50px}}
