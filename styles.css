@@ -456,12 +456,13 @@ main{padding:10px 10px calc(22px + env(safe-area-inset-bottom))}
 /* frozen/sticky compact header: church name + title + search stay on top in all views */
 html{scroll-padding-top:calc(142px + env(safe-area-inset-top))}
 .app-header{position:sticky;top:0;z-index:40;padding:calc(8px + env(safe-area-inset-top)) 12px 10px;box-shadow:0 4px 14px rgba(63,16,24,.28)}
-.brand{gap:9px}
-.brand-icon{width:40px;height:40px;border-radius:10px}
-.brand-church{display:inline;font-size:.94rem}
-.brand-church-kn{display:inline;margin:0 0 0 6px;font-size:.84rem}
-.brand-text h1{margin:1px 0 0;font-size:1.3rem;line-height:1.12}
-.brand-sub{margin:0;font-size:.8rem}
+.brand{gap:10px;align-items:center}
+.brand-icon{width:44px;height:44px;border-radius:10px;align-self:center}
+.brand-text{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;min-width:0}
+.brand-church,.brand-church-kn,.brand-text h1{display:block;margin:0;padding:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.brand-church{font-size:clamp(.82rem,4vw,.98rem);line-height:1.25}
+.brand-church-kn{font-size:clamp(.76rem,3.7vw,.9rem);line-height:1.3}
+.brand-text h1{font-size:clamp(1.15rem,5.6vw,1.42rem);line-height:1.15}
 .install-btn{min-height:40px;padding:8px 12px;font-size:.9rem}
 .search-bar{gap:6px;margin:8px auto 0}
 .search-bar input{min-height:44px;border-radius:11px;padding:10px 46px 10px 12px;font-size:.98rem}
@@ -470,7 +471,7 @@ html{scroll-padding-top:calc(142px + env(safe-area-inset-top))}
 .voice-note:empty,.search-status:empty{display:none}
 .picker-card{position:static}
 main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox,.verse{scroll-margin-top:calc(142px + env(safe-area-inset-top))}
-@media(max-width:420px){.brand-church{font-size:.88rem}.brand-church-kn{font-size:.78rem}.brand-text h1{font-size:1.2rem}.brand-icon{width:36px;height:36px}}
+@media(max-width:420px){.brand{gap:8px}.brand-icon{width:40px;height:40px}}
 
 /* Register button in frozen header search row: always visible, no extra header height */
 .header-register-btn{
