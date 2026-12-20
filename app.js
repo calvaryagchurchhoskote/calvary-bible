@@ -1983,8 +1983,23 @@ function init() {
   openChapter(state.bookId, state.chapter, state.verse);
 
   if ('serviceWorker' in navigator) {
+    /* Apply new versions quickly: check for an update on every load, and
+       reload once when a new worker takes control (not on first install). */
+    var hadController = !!navigator.serviceWorker.controller;
+    var swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || swReloaded) return;
+      try {
+        if (sessionStorage.getItem('calvaryBible.swReloaded')) return;
+        sessionStorage.setItem('calvaryBible.swReloaded', '1');
+      } catch (e) { /* sessionStorage optional; swReloaded still guards */ }
+      swReloaded = true;
+      window.location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () { /* offline support optional */ });
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        if (reg && reg.update) reg.update().catch(function () {});
+      }).catch(function () { /* offline support optional */ });
     });
   }
 }
