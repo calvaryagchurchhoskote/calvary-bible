@@ -1124,9 +1124,61 @@ function setupRegister() {
 
 /* ---------- splash, views, home, plans, more, saved verses ---------- */
 
+/* Built-in splash verses (WEB English + Kannada IRV) so the opening
+   page shows a verse instantly/offline, with no network wait. */
+var SPLASH_VERSES = [
+  { bookId: 'PSA', chapter: 118, verse: 24,
+    en: 'This is the day that the LORD has made. We will rejoice and be glad in it!',
+    kn: 'ಈ ದಿನವು ಯೆಹೋವನಿಂದಲೇ ನೇಮಕವಾದದ್ದು; ಇದರಲ್ಲಿ ನಾವು ಉಲ್ಲಾಸದಿಂದ ಆನಂದಿಸೋಣ.' },
+  { bookId: 'PHP', chapter: 4, verse: 13,
+    en: 'I can do all things through Christ who strengthens me.',
+    kn: 'ನನ್ನನ್ನು ಬಲಪಡಿಸುವವನ ಮುಖಾಂತರ ನಾನು ಎಲ್ಲವನ್ನೂ ಮಾಡಲು ಶಕ್ತನಾಗಿದ್ದೇನೆ.' },
+  { bookId: 'PSA', chapter: 23, verse: 1,
+    en: 'The LORD is my shepherd; I shall lack nothing.',
+    kn: 'ಯೆಹೋವನು ನನಗೆ ಕುರುಬನು; ಕೊರತೆಪಡೆನು.' },
+  { bookId: 'PRO', chapter: 3, verse: 5,
+    en: 'Trust in the LORD with all your heart, and don’t lean on your own understanding.',
+    kn: 'ಸ್ವಬುದ್ಧಿಯನ್ನೇ ಆಧಾರಮಾಡಿಕೊಳ್ಳದೆ ಪೂರ್ಣಮನಸ್ಸಿನಿಂದ ಯೆಹೋವನಲ್ಲಿ ಭರವಸವಿಡು.' },
+  { bookId: 'PSA', chapter: 46, verse: 1,
+    en: 'God is our refuge and strength, a very present help in trouble.',
+    kn: 'ದೇವರು ನಮಗೆ ಆಶ್ರಯದುರ್ಗವಾಗಿದ್ದಾನೆ; ಆತನು ಇಕ್ಕಟ್ಟಿನಲ್ಲಿ ನಮಗೆ ವಿಶೇಷ ಸಹಾಯಕನು.' },
+  { bookId: 'MAT', chapter: 11, verse: 28,
+    en: '“Come to me, all you who labor and are heavily burdened, and I will give you rest.',
+    kn: '“ಎಲೈ ಕಷ್ಟಪಡುವವರೇ, ಹೊರೆಹೊತ್ತವರೇ, ನೀವೆಲ್ಲರೂ ನನ್ನ ಬಳಿಗೆ ಬನ್ನಿರಿ ನಾನು ನಿಮಗೆ ವಿಶ್ರಾಂತಿ ಕೊಡುವೆನು.' },
+  { bookId: 'PSA', chapter: 121, verse: 2,
+    en: 'My help comes from the LORD, who made heaven and earth.',
+    kn: 'ಭೂಮಿ, ಆಕಾಶಗಳನ್ನು ನಿರ್ಮಿಸಿದ ಯೆಹೋವನಿಂದಲೇ, ನನ್ನ ಸಹಾಯವು ಬರುತ್ತದೆ.' },
+  { bookId: 'HEB', chapter: 11, verse: 1,
+    en: 'Now faith is assurance of things hoped for, proof of things not seen.',
+    kn: 'ನಂಬಿಕೆಯೋ ನಾವು ನಿರೀಕ್ಷಿಸುವಂಥವುಗಳ ಭರವಸೆಯೂ, ಇನ್ನೂ ಕಣ್ಣಿಗೆ ಕಾಣದವುಗಳ ಮೇಲಿನ ನಿಶ್ಚಯವೂ ಆಗಿದೆ.' },
+  { bookId: 'PSA', chapter: 19, verse: 14,
+    en: 'Let the words of my mouth and the meditation of my heart be acceptable in your sight, LORD, my rock, and my redeemer.',
+    kn: 'ಯೆಹೋವನೇ ನನ್ನ ಶರಣನೇ, ನನ್ನ ವಿಮೋಚಕನೇ, ನನ್ನ ಮಾತುಗಳೂ ಮತ್ತು ನನ್ನ ಹೃದಯದ ಧ್ಯಾನವೂ ನಿನಗೆ ಸಮರ್ಪಕವಾಗಿರಲಿ.' },
+  { bookId: 'ISA', chapter: 40, verse: 31,
+    en: 'But those who wait for the LORD will renew their strength. They will mount up with wings like eagles. They will run, and not be weary. They will walk, and not faint.',
+    kn: 'ಯೆಹೋವನನ್ನು ನಿರೀಕ್ಷಿಸುವವರೋ ಹೊಸ ಬಲವನ್ನು ಹೊಂದುವರು; ಅವರು ಹದ್ದುಗಳಂತೆ ರೆಕ್ಕೆಗಳನ್ನು ಚಾಚಿಕೊಂಡು ಏರುವರು; ಅವರು ಓಡಿ ದಣಿಯರು, ನಡೆದು ಬಳಲರು.' },
+  { bookId: 'PSA', chapter: 27, verse: 1,
+    en: 'The LORD is my light and my salvation. Whom shall I fear? The LORD is the strength of my life. Of whom shall I be afraid?',
+    kn: 'ಯೆಹೋವನು ನನಗೆ ಬೆಳಕೂ, ರಕ್ಷಕನೂ ಆಗಿದ್ದಾನೆ; ನಾನು ಯಾರಿಗೆ ಭಯಪಟ್ಟೆನು? ಯೆಹೋವನು ನನ್ನ ಪ್ರಾಣದ ಆಧಾರವು; ನಾನು ಯಾರಿಗೆ ಹೆದರೇನು?' },
+  { bookId: 'LAM', chapter: 3, verse: 22,
+    en: 'It is because of the LORD’s loving kindnesses that we are not consumed, because his mercies don’t fail.',
+    kn: 'ನಾನು ಉಳಿದಿರುವುದು ಒಡಂಬಡಿಕೆಗೆ ಬದ್ಧವಾಗಿರುವ ಆತನ ನಂಬಿಗಸ್ತಿಕೆಯಿಂದಲೇ; ಯೆಹೋವನ ಕೃಪಾವರಗಳ ಕಾರ್ಯಗಳು ನಿಂತುಹೋಗವು.' }
+];
+
 function setupSplash() {
   var splash = $('splash');
   if (!splash) return;
+  /* One Bible line per opening: random pick, never the same as last time. */
+  var lastSplash = lsGet('calvaryBible.lastSplashVerse', -1);
+  var splashIdx = Math.floor(Math.random() * SPLASH_VERSES.length);
+  if (SPLASH_VERSES.length > 1 && splashIdx === lastSplash) {
+    splashIdx = (splashIdx + 1 + Math.floor(Math.random() * (SPLASH_VERSES.length - 1))) % SPLASH_VERSES.length;
+  }
+  lsSet('calvaryBible.lastSplashVerse', splashIdx);
+  var sv = SPLASH_VERSES[splashIdx];
+  if ($('splashVerseEn')) $('splashVerseEn').textContent = sv.en;
+  if ($('splashVerseKn')) $('splashVerseKn').textContent = sv.kn;
+  if ($('splashVerseRef')) $('splashVerseRef').textContent = refLabel(sv.bookId, sv.chapter, sv.verse);
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var hidden = false;
   function hide() {
@@ -1140,8 +1192,8 @@ function setupSplash() {
   splash.addEventListener('click', hide);
   splash.addEventListener('touchstart', hide, { passive: true });
   document.addEventListener('keydown', hide, true);
-  setTimeout(hide, reduced ? 400 : 2600);
-  setTimeout(hide, 4000); /* fallback: never block the app */
+  setTimeout(hide, 4500); /* time to read the verse; tap/key skips */
+  setTimeout(hide, 6500); /* fallback: never block the app */
 }
 
 var currentView = 'home';
@@ -1766,5 +1818,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, QUIZ: QUIZ, FACTS: FACTS };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS };
 }
