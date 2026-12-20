@@ -458,6 +458,7 @@ function scrollToVerse(n) {
 
 var loadSeq = 0;
 function openChapter(bookId, chapter, verse) {
+  if (speechActive) stopReading();
   state.bookId = bookId;
   state.chapter = chapter;
   state.verse = verse || null;
@@ -628,12 +629,35 @@ function setupVoice() {
   var micBtn = $('micBtn');
   var note = $('voiceNote');
   var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) {
-    micBtn.disabled = true;
-    micBtn.title = 'Voice search is not supported in this browser';
+  var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  /* Fallback when SpeechRecognition is missing or fails (common on
+     iPhone Safari / installed PWA): focus the search box so the
+     keyboard opens, and tell the user to dictate with the keyboard mic. */
+  function showDictationHelp() {
+    var input = $('searchInput');
+    var msg = isIOS
+      ? '🎤 On iPhone: tap the search box, tap 🎤 on the keyboard, ' +
+        'and speak “Luke 19:10” / “ಲೂಕ 19:10”, then tap Go. ' +
+        'ಐಫೋನ್‌ನಲ್ಲಿ: ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ ಒತ್ತಿ, ಕೀಬೋರ್ಡ್‌ನ 🎤 ಒತ್ತಿ ಮಾತನಾಡಿ.'
+      : '🎤 Tap the search box, tap 🎤 on your keyboard, ' +
+        'and speak “Luke 19:10” / “ಲೂಕ 19:10”, then tap Go. ' +
+        'ಹುಡುಕಾಟ ಪೆಟ್ಟಿಗೆ ಒತ್ತಿ, ಕೀಬೋರ್ಡ್‌ನ 🎤 ಒತ್ತಿ ಮಾತನಾಡಿ.';
     note.hidden = false;
-    note.textContent = '🎤 Voice search works in Chrome on Android. ' +
-      'In this browser (e.g. iPhone Safari) please type or select the book, chapter and verse.';
+    note.textContent = msg;
+    $('searchStatus').textContent = '';
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* ignore */ }
+  }
+
+  if (!Recognition) {
+    micBtn.title = 'Voice search — use keyboard microphone';
+    note.hidden = false;
+    note.textContent = isIOS
+      ? '🎤 On iPhone: tap the mic, then tap 🎤 on the keyboard and speak “Luke 19:10” / “ಲೂಕ 19:10”.'
+      : '🎤 Tap the mic, then use the 🎤 on your keyboard to speak “Luke 19:10” / “ಲೂಕ 19:10”.';
+    micBtn.addEventListener('click', showDictationHelp);
     return;
   }
   var recognition = null;
@@ -665,23 +689,132 @@ function setupVoice() {
       doSearch(best);
     };
     recognition.onerror = function (event) {
-      var msg = 'Voice search did not work. Please type the reference.';
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        msg = 'Microphone permission is blocked. Allow microphone access, or type the reference.';
-      } else if (event.error === 'no-speech') {
-        msg = 'No voice heard. Tap the mic and speak again.';
-      } else if (event.error === 'network') {
-        msg = 'Voice search needs internet. Please type the reference.';
+      if (event.error === 'no-speech') {
+        $('searchStatus').textContent = 'No voice heard. Tap the mic and speak again.';
+        return;
       }
-      $('searchStatus').textContent = msg;
+      /* Unsupported/blocked/failed (e.g. iPhone Safari): fall back to
+         keyboard dictation instead of a dead-end error. */
+      showDictationHelp();
     };
     recognition.onend = function () {
       listening = false;
       micBtn.classList.remove('is-listening');
     };
     try { recognition.start(); }
-    catch (e) { $('searchStatus').textContent = 'Voice search could not start. Please type the reference.'; }
+    catch (e) { showDictationHelp(); }
   });
+}
+
+/* ---------- read aloud (text-to-speech) ---------- */
+
+var speechQueue = [];
+var speechActive = false;
+var currentUtterance = null; /* keep ref: iOS Safari GC bug */
+
+function pickVoice(lang) {
+  if (!('speechSynthesis' in window)) return null;
+  var voices = window.speechSynthesis.getVoices() || [];
+  var prefix = lang.split('-')[0];
+  return voices.filter(function (v) { return v.lang === lang; })[0] ||
+         voices.filter(function (v) { return v.lang && v.lang.indexOf(prefix) === 0; })[0] ||
+         null;
+}
+
+function setSpeakingUI(speaking) {
+  speechActive = speaking;
+  $('stopReadBtn').hidden = !speaking;
+  $('readVerseBtn').disabled = speaking;
+  $('readChapterBtn').disabled = speaking;
+}
+
+function stopReading() {
+  speechQueue = [];
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  setSpeakingUI(false);
+}
+
+function speakNext() {
+  if (!speechQueue.length) { setSpeakingUI(false); return; }
+  var item = speechQueue.shift();
+  var utter = new SpeechSynthesisUtterance(item.text);
+  utter.lang = item.lang;
+  var voice = pickVoice(item.lang);
+  if (voice) utter.voice = voice;
+  utter.rate = item.lang === 'kn-IN' ? 0.92 : 0.98;
+  currentUtterance = utter;
+  var advanced = false;
+  var advance = function () {
+    if (advanced) return;
+    advanced = true;
+    speakNext();
+  };
+  utter.onend = advance;
+  utter.onerror = advance;
+  window.speechSynthesis.speak(utter);
+  /* iOS Safari sometimes starts paused */
+  if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+}
+
+function speakItems(items) {
+  if (!('speechSynthesis' in window)) {
+    toast('Read aloud is not supported in this browser. ಓದುವ ಸೌಲಭ್ಯ ಇಲ್ಲ.');
+    return;
+  }
+  if (!items.length) {
+    toast('Nothing to read yet — wait for the chapter to load.');
+    return;
+  }
+  window.speechSynthesis.cancel();
+  speechQueue = items.slice();
+  setSpeakingUI(true);
+  /* Warn once if Kannada voice missing, but still try kn-IN */
+  var needsKn = items.some(function (i) { return i.lang === 'kn-IN'; });
+  if (needsKn && !pickVoice('kn-IN')) {
+    toast('No Kannada voice on this phone — trying anyway. ಕನ್ನಡ ಧ್ವನಿ ಇಲ್ಲ.');
+  }
+  speakNext();
+}
+
+function verseSpeechItems(v) {
+  var items = [];
+  if (state.lang !== 'kn' && v.en) items.push({ text: v.en, lang: 'en-IN' });
+  if (state.lang !== 'en' && v.kn) items.push({ text: v.kn, lang: 'kn-IN' });
+  return items;
+}
+
+function setupReadAloud() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = function () {
+      window.speechSynthesis.getVoices();
+    };
+  }
+  $('readVerseBtn').addEventListener('click', function () {
+    if (!state.verses.length) { toast('Chapter is still loading…'); return; }
+    var n = state.verse || state.verses[0].n;
+    if (!state.verse) selectVerse(n, false);
+    var v = state.verses.filter(function (x) { return x.n === n; })[0];
+    if (!v) return;
+    scrollToVerse(n);
+    speakItems(verseSpeechItems(v));
+  });
+  $('readChapterBtn').addEventListener('click', function () {
+    if (!state.verses.length) { toast('Chapter is still loading…'); return; }
+    var b = book();
+    var items = [];
+    if (state.lang !== 'kn') {
+      items.push({ text: b.en + ', chapter ' + state.chapter, lang: 'en-IN' });
+    }
+    if (state.lang !== 'en') {
+      items.push({ text: b.kn + ', ಅಧ್ಯಾಯ ' + state.chapter, lang: 'kn-IN' });
+    }
+    state.verses.forEach(function (v) {
+      verseSpeechItems(v).forEach(function (item) { items.push(item); });
+    });
+    speakItems(items);
+  });
+  $('stopReadBtn').addEventListener('click', stopReading);
 }
 
 /* ---------- install prompt ---------- */
@@ -783,6 +916,7 @@ function init() {
   });
 
   setupVoice();
+  setupReadAloud();
   setupInstall();
   openChapter(state.bookId, state.chapter, state.verse);
 
