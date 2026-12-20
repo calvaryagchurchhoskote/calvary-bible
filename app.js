@@ -1846,6 +1846,21 @@ function setupReaderChrome() {
   $('settingsOverlay').addEventListener('click', function (e) {
     if (e.target === $('settingsOverlay')) $('settingsOverlay').hidden = true;
   });
+  /* Hide floating quick actions while inline Prev/Next chapter nav is on
+     screen, so they never overlap the Next button or chapter title. */
+  var floatBox = document.querySelector('.floating-actions');
+  var chapterNavs = document.querySelectorAll('.chapter-nav');
+  if (floatBox && chapterNavs.length && 'IntersectionObserver' in window) {
+    var navSeen = new Set();
+    var navObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) navSeen.add(entry.target);
+        else navSeen.delete(entry.target);
+      });
+      floatBox.classList.toggle('nav-visible', navSeen.size > 0);
+    }, { threshold: 0.05 });
+    chapterNavs.forEach(function (nav) { navObserver.observe(nav); });
+  }
   $('floatPrev').addEventListener('click', function () { stepChapter(-1); });
   $('floatNext').addEventListener('click', function () { stepChapter(1); });
   $('floatListen').addEventListener('click', function () {
