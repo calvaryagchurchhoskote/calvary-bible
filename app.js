@@ -611,7 +611,42 @@ function renderChapterGrid() {
 
 /* ---------- search + voice ---------- */
 
+/* × clear button: visible only while the search box has text
+   (typed, dictated, or left over after a search). */
+function syncClearSearchBtn() {
+  var btn = $('clearSearchBtn');
+  if (btn) btn.hidden = !$('searchInput').value;
+}
+
+/* Clear search text + status/voice message only; the chapter/verse
+   on screen stays as it is. Refocus so the keyboard stays open. */
+function clearSearch() {
+  var input = $('searchInput');
+  input.value = '';
+  $('searchStatus').textContent = '';
+  var note = $('voiceNote');
+  note.textContent = '';
+  note.hidden = true;
+  syncClearSearchBtn();
+  input.focus();
+}
+
+function setupSearchClear() {
+  var input = $('searchInput');
+  input.addEventListener('input', syncClearSearchBtn);
+  input.addEventListener('search', syncClearSearchBtn);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && input.value) {
+      e.preventDefault();
+      clearSearch();
+    }
+  });
+  $('clearSearchBtn').addEventListener('click', clearSearch);
+  syncClearSearchBtn();
+}
+
 function doSearch(text) {
+  syncClearSearchBtn();
   var ref = parseReference(text);
   var status = $('searchStatus');
   if (!ref) {
@@ -686,6 +721,7 @@ function setupVoice() {
         if (parseReference(heard[j])) { best = heard[j]; break; }
       }
       $('searchInput').value = best;
+      syncClearSearchBtn();
       doSearch(best);
     };
     recognition.onerror = function (event) {
@@ -914,6 +950,7 @@ function init() {
     e.preventDefault();
     doSearch($('searchInput').value);
   });
+  setupSearchClear();
 
   setupVoice();
   setupReadAloud();
