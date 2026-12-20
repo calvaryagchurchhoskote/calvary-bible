@@ -1,0 +1,287 @@
+/**
+ * Calvary Bible — Believer Registration backend
+ * Calvary AG Church, Hoskote
+ *
+ * Google Apps Script Web App + Google Sheet (bound script).
+ * Actions (POST JSON, sent as text/plain to avoid CORS preflight):
+ *   sendOtp    {email}
+ *   verifyOtp  {email, otp}                 -> {verificationToken}
+ *   register   {name,mobile,email,address,age,baptism,baptismDate,
+ *               familyCount,familyNames,prayer,verificationToken}
+ *   adminList  {password}                   -> {believers:[...]}
+ *
+ * SETUP (once, in Apps Script editor):
+ *   1. Change the placeholder inside setAdminPassword() below to a strong
+ *      password, run setAdminPassword() once, then remove the password text
+ *      from the code again. Only its salted hash is stored.
+ *   2. Deploy > New deployment > Web app > Execute as: Me,
+ *      Who has access: Anyone. Copy the /exec URL into app.js + admin.js
+ *      REGISTER_API_URL.
+ * Secrets (OTP salt, token secret, admin hash) live only in Script
+ * Properties — never in this file or the frontend.
+ */
+
+var CHURCH_NAME = 'Calvary AG Church, Hoskote';
+var OTP_EXPIRY_MS = 10 * 60 * 1000;      // 10 minutes
+var OTP_RESEND_MS = 60 * 1000;           // 60 seconds
+var OTP_MAX_ATTEMPTS = 5;
+var TOKEN_EXPIRY_MS = 30 * 60 * 1000;    // 30 minutes
+
+var BELIEVER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Address', 'Age',
+  'Baptism', 'Baptism Date', 'Family Members', 'Family Names', 'Prayer Request'];
+var OTP_HEADERS = ['Email', 'OTP Hash', 'Created At', 'Expires At', 'Attempts', 'Last Sent At'];
+
+/* Run ONCE in the editor after replacing the placeholder, then delete the
+   password from here. Do not deploy with a real password in this function. */
+function setAdminPassword() {
+  var password = 'CHANGE_ME_STRONG_PASSWORD';
+  if (password === 'CHANGE_ME_STRONG_PASSWORD' || password.length < 8) {
+    throw new Error('Edit setAdminPassword(): put a strong password (8+ chars), run once, then remove it.');
+  }
+  var props = PropertiesService.getScriptProperties();
+  var salt = Utilities.getUuid();
+  props.setProperty('ADMIN_SALT', salt);
+  props.setProperty('ADMIN_HASH', sha256Hex(salt + '|' + password));
+  ensureSheets_();
+  Logger.log('Admin password saved (hash only). Now remove the password text from setAdminPassword().');
+}
+
+function doGet() {
+  return json_({ ok: true, service: 'Calvary Bible registration' });
+}
+
+function doPost(e) {
+  try {
+    var body = {};
+    if (e && e.postData && e.postData.contents) body = JSON.parse(e.postData.contents);
+    var action = String(body.action || '');
+    if (action === 'sendOtp') return json_(sendOtp_(body));
+    if (action === 'verifyOtp') return json_(verifyOtp_(body));
+    if (action === 'register') return json_(register_(body));
+    if (action === 'adminList') return json_(adminList_(body));
+    return json_({ ok: false, error: 'Unknown action.' });
+  } catch (err) {
+    return json_({ ok: false, error: 'Server error. Please try again.' });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------------- sheets ---------------- */
+
+function ensureSheets_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var believers = ss.getSheetByName('Believers') || ss.insertSheet('Believers');
+  if (believers.getLastRow() === 0) believers.appendRow(BELIEVER_HEADERS);
+  var otps = ss.getSheetByName('OTPs') || ss.insertSheet('OTPs');
+  if (otps.getLastRow() === 0) otps.appendRow(OTP_HEADERS);
+  return { believers: believers, otps: otps };
+}
+
+function secret_(key) {
+  var props = PropertiesService.getScriptProperties();
+  var v = props.getProperty(key);
+  if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); props.setProperty(key, v); }
+  return v;
+}
+function sha256Hex(text) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function hmacHex(text, key) {
+  var bytes = Utilities.computeHmacSha256Signature(text, key);
+  return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function cleanEmail(v) { return String(v || '').trim().toLowerCase(); }
+function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); }
+function normMobile(v) {
+  var d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2);
+  if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+  return d;
+}
+function clip(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
+
+/* ---------------- OTP ---------------- */
+
+function sendOtp_(body) {
+  var email = cleanEmail(body.email);
+  if (!validEmail(email)) return { ok: false, error: 'Enter a correct email ID.' };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheets = ensureSheets_();
+    var now = Date.now();
+    var row = findOtpRow_(sheets.otps, email);
+    if (row > 0) {
+      var lastSent = Number(sheets.otps.getRange(row, 6).getValue() || 0);
+      var wait = Math.ceil((lastSent + OTP_RESEND_MS - now) / 1000);
+      if (wait > 0) {
+        return { ok: false, error: 'Please wait ' + wait + ' seconds before resending OTP.',
+                 retryAfterSeconds: wait };
+      }
+    }
+    var otp = String(Math.floor(100000 + Math.random() * 900000));
+    var hash = sha256Hex(secret_('OTP_SALT') + '|' + email + '|' + otp);
+    var values = [email, hash, now, now + OTP_EXPIRY_MS, 0, now];
+    if (row > 0) sheets.otps.getRange(row, 1, 1, 6).setValues([values]);
+    else sheets.otps.appendRow(values);
+
+    MailApp.sendEmail({
+      to: email,
+      name: CHURCH_NAME,
+      subject: 'Your Calvary Bible registration OTP: ' + otp,
+      body: 'Praise the Lord!\n\nYour OTP for Calvary Bible believer registration is: ' + otp +
+            '\nIt is valid for 10 minutes. Do not share it with anyone.\n\n' +
+            'ದೇವರಿಗೆ ಸ್ತೋತ್ರ! ನಿಮ್ಮ OTP: ' + otp + ' (10 ನಿಮಿಷ ಮಾತ್ರ)\n\n— ' + CHURCH_NAME
+    });
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function findOtpRow_(sheet, email) {
+  var last = sheet.getLastRow();
+  if (last < 2) return -1;
+  var emails = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < emails.length; i++) {
+    if (cleanEmail(emails[i][0]) === email) return i + 2;
+  }
+  return -1;
+}
+
+function verifyOtp_(body) {
+  var email = cleanEmail(body.email);
+  var otp = String(body.otp || '').replace(/\D/g, '');
+  if (!validEmail(email) || otp.length !== 6) {
+    return { ok: false, error: 'Enter the 6-digit OTP sent to your email.' };
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheets = ensureSheets_();
+    var row = findOtpRow_(sheets.otps, email);
+    if (row < 0) return { ok: false, error: 'OTP not found. Tap Send OTP again.' };
+    var vals = sheets.otps.getRange(row, 1, 1, 6).getValues()[0];
+    var attempts = Number(vals[4] || 0);
+    if (Date.now() > Number(vals[3] || 0)) {
+      return { ok: false, error: 'OTP expired. Tap Send OTP again.' };
+    }
+    if (attempts >= OTP_MAX_ATTEMPTS) {
+      return { ok: false, error: 'Too many wrong attempts. Tap Send OTP again after 1 minute.' };
+    }
+    var expected = sha256Hex(secret_('OTP_SALT') + '|' + email + '|' + otp);
+    if (expected !== String(vals[1])) {
+      sheets.otps.getRange(row, 5).setValue(attempts + 1);
+      return { ok: false, error: 'Wrong OTP. Check and try again.' };
+    }
+    // One-time use: clear the OTP.
+    sheets.otps.getRange(row, 2).setValue('');
+    sheets.otps.getRange(row, 4).setValue(0);
+    return { ok: true, verificationToken: makeToken_(email) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function makeToken_(email) {
+  var payload = email + '|' + (Date.now() + TOKEN_EXPIRY_MS);
+  var sig = hmacHex(payload, secret_('TOKEN_SECRET'));
+  return Utilities.base64EncodeWebSafe(payload) + '.' + sig;
+}
+function checkToken_(token, email) {
+  try {
+    var parts = String(token || '').split('.');
+    if (parts.length !== 2) return false;
+    var payload = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString();
+    if (hmacHex(payload, secret_('TOKEN_SECRET')) !== parts[1]) return false;
+    var bits = payload.split('|');
+    return bits[0] === email && Date.now() < Number(bits[1] || 0);
+  } catch (e) { return false; }
+}
+
+/* ---------------- registration ---------------- */
+
+function register_(body) {
+  var name = clip(body.name, 100);
+  var mobile = normMobile(body.mobile);
+  var email = cleanEmail(body.email);
+  if (name.length < 2) return { ok: false, error: 'Enter your full name.' };
+  if (!/^[6-9]\d{9}$/.test(mobile)) return { ok: false, error: 'Enter correct 10-digit mobile number.' };
+  if (!validEmail(email)) return { ok: false, error: 'Enter a correct email ID.' };
+  if (!checkToken_(body.verificationToken, email)) {
+    return { ok: false, error: 'Email verification expired. Please verify OTP again.' };
+  }
+  var age = body.age === '' || body.age == null ? '' : Number(body.age);
+  if (age !== '' && (isNaN(age) || age < 1 || age > 120)) return { ok: false, error: 'Enter correct age.' };
+  var fam = body.familyCount === '' || body.familyCount == null ? '' : Number(body.familyCount);
+  if (fam !== '' && (isNaN(fam) || fam < 1 || fam > 30)) {
+    return { ok: false, error: 'Enter correct family members number.' };
+  }
+  var baptism = clip(body.baptism, 10);
+  if (baptism && baptism !== 'Yes' && baptism !== 'No') baptism = '';
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheets = ensureSheets_();
+    var last = sheets.believers.getLastRow();
+    if (last >= 2) {
+      var existing = sheets.believers.getRange(2, 3, last - 1, 2).getValues(); // Mobile, Email
+      for (var i = 0; i < existing.length; i++) {
+        if (cleanEmail(existing[i][1]) === email) {
+          return { ok: false, error: 'This email is already registered. God bless you!' };
+        }
+        if (normMobile(existing[i][0]) === mobile) {
+          return { ok: false, error: 'This mobile number is already registered. God bless you!' };
+        }
+      }
+    }
+    sheets.believers.appendRow([
+      new Date(), name, mobile, email,
+      clip(body.address, 300), age, baptism,
+      baptism === 'Yes' ? clip(body.baptismDate, 30) : '',
+      fam, clip(body.familyNames, 500), clip(body.prayer, 1000)
+    ]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- admin ---------------- */
+
+function adminList_(body) {
+  var props = PropertiesService.getScriptProperties();
+  var salt = props.getProperty('ADMIN_SALT');
+  var hash = props.getProperty('ADMIN_HASH');
+  if (!salt || !hash) return { ok: false, error: 'Admin password not set up yet.' };
+  if (sha256Hex(salt + '|' + String(body.password || '')) !== hash) {
+    Utilities.sleep(800); // slow down guessing
+    return { ok: false, error: 'Wrong admin password.' };
+  }
+  var sheets = ensureSheets_();
+  var last = sheets.believers.getLastRow();
+  var believers = [];
+  if (last >= 2) {
+    var rows = sheets.believers.getRange(2, 1, last - 1, BELIEVER_HEADERS.length).getValues();
+    believers = rows.map(function (r) {
+      return {
+        date: r[0] instanceof Date
+          ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
+          : String(r[0] || ''),
+        name: String(r[1] || ''), mobile: String(r[2] || ''), email: String(r[3] || ''),
+        address: String(r[4] || ''), age: r[5] === '' ? '' : String(r[5]),
+        baptism: String(r[6] || ''), baptismDate: String(r[7] || ''),
+        familyCount: r[8] === '' ? '' : String(r[8]),
+        familyNames: String(r[9] || ''), prayer: String(r[10] || '')
+      };
+    }).reverse(); // newest first
+  }
+  return { ok: true, believers: believers };
+}
