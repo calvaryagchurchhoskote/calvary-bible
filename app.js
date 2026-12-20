@@ -1,8 +1,9 @@
 'use strict';
 /* Calvary Bible — Calvary AG Church, Hoskote
-   English + Kannada Bible PWA. Scripture fetched at runtime from the
-   Free Use Bible API (bible.helloao.org): ENGWEBP (World English Bible)
-   and kan_irv (Kannada Indian Revised Version 2019). */
+   English + Kannada + Telugu + Tamil Bible PWA. Scripture fetched at
+   runtime from the Free Use Bible API (bible.helloao.org): ENGWEBP
+   (World English Bible), kan_irv (Kannada IRV 2019), tel_irv
+   (Telugu IRV 2019) and tam_irv (Tamil IRV). */
 
 var API_BASE = 'https://bible.helloao.org/api';
 
@@ -12,78 +13,102 @@ var API_BASE = 'https://bible.helloao.org/api';
    Leave empty until deployed: app then shows "Registration opening soon". */
 var REGISTER_API_URL = 'https://script.google.com/macros/s/AKfycbxl5gXd2sZ4FlDCZU6xlXcBd-jeD15ZXbgD6sauWXw0dfSIR3em-1hlafC5v8zRdd8NdA/exec';
 
-var TRANSLATIONS = { en: 'ENGWEBP', kn: 'kan_irv' };
+var TRANSLATIONS = { en: 'ENGWEBP', kn: 'kan_irv', te: 'tel_irv', ta: 'tam_irv' };
+var LANG_ORDER = ['en', 'kn', 'te', 'ta'];
+var LANG_INFO = {
+  en: { name: 'English', native: 'English', speech: 'en-IN', chapterWord: 'chapter' },
+  kn: { name: 'Kannada', native: 'ಕನ್ನಡ', speech: 'kn-IN', chapterWord: 'ಅಧ್ಯಾಯ' },
+  te: { name: 'Telugu', native: 'తెలుగు', speech: 'te-IN', chapterWord: 'అధ్యాయం' },
+  ta: { name: 'Tamil', native: 'தமிழ்', speech: 'ta-IN', chapterWord: 'அதிகாரம்' }
+};
+/* Language modes: pairs with English, all four, or a single language.
+   Legacy prefs value 'both' means English + Kannada. */
+var LANG_MODES = {
+  'en-kn': ['en', 'kn'], 'en-te': ['en', 'te'], 'en-ta': ['en', 'ta'],
+  'all': ['en', 'kn', 'te', 'ta'],
+  'en': ['en'], 'kn': ['kn'], 'te': ['te'], 'ta': ['ta']
+};
+function normalizeLangMode(mode) {
+  if (mode === 'both') return 'en-kn';
+  return LANG_MODES[mode] ? mode : 'en-kn';
+}
+function selectedLangs() { return LANG_MODES[normalizeLangMode(state.lang)].slice(); }
+/* First non-English selected language (for book-name labels); kn default. */
+function secondaryLang() {
+  var langs = selectedLangs().filter(function (l) { return l !== 'en'; });
+  return langs.length ? langs[0] : 'kn';
+}
 
-/* id, English, Kannada, chapters, testament, aliases (transliterations/abbrev) */
+/* id, English, Kannada, Telugu, Tamil, chapters, testament, aliases */
 var BOOKS = [
-  ['GEN','Genesis','ಆದಿಕಾಂಡ',50,'OT',['gen','aadikaanda','adikanda']],
-  ['EXO','Exodus','ವಿಮೋಚನಕಾಂಡ',40,'OT',['ex','exod','vimochanakanda']],
-  ['LEV','Leviticus','ಯಾಜಕಕಾಂಡ',27,'OT',['lev','yajakakanda']],
-  ['NUM','Numbers','ಅರಣ್ಯಕಾಂಡ',36,'OT',['num','aranyakanda']],
-  ['DEU','Deuteronomy','ಧರ್ಮೋಪದೇಶಕಾಂಡ',34,'OT',['deut','deu','dharmopadeshakanda']],
-  ['JOS','Joshua','ಯೆಹೋಶುವ',24,'OT',['josh','jos','yehoshua','yehoshuv']],
-  ['JDG','Judges','ನ್ಯಾಯಸ್ಥಾಪಕರು',21,'OT',['judg','jdg','nyayasthapakaru']],
-  ['RUT','Ruth','ರೂತಳು',4,'OT',['rut','roothalu','ruthalu']],
-  ['1SA','1 Samuel','1 ಸಮುವೇಲ',31,'OT',['1 sam','1samuel','samuvel']],
-  ['2SA','2 Samuel','2 ಸಮುವೇಲ',24,'OT',['2 sam','2samuel']],
-  ['1KI','1 Kings','1 ಅರಸುಗಳು',22,'OT',['1 kgs','1kings','arasugalu']],
-  ['2KI','2 Kings','2 ಅರಸುಗಳು',25,'OT',['2 kgs','2kings']],
-  ['1CH','1 Chronicles','1 ಪೂರ್ವಕಾಲವೃತ್ತಾಂತ',29,'OT',['1 chron','1chronicles','poorvakaalavruttanta']],
-  ['2CH','2 Chronicles','2 ಪೂರ್ವಕಾಲವೃತ್ತಾಂತ',36,'OT',['2 chron','2chronicles']],
-  ['EZR','Ezra','ಎಜ್ರ',10,'OT',['ezr','ejra']],
-  ['NEH','Nehemiah','ನೆಹೆಮೀಯ',13,'OT',['neh','nehemeeya']],
-  ['EST','Esther','ಎಸ್ತೇರಳು',10,'OT',['est','estheralu','esther']],
-  ['JOB','Job','ಯೋಬ',42,'OT',['yob','yoba']],
-  ['PSA','Psalms','ಕೀರ್ತನೆಗಳು',150,'OT',['psalm','ps','psa','keerthanegalu','kirthanegalu','sankeerthane']],
-  ['PRO','Proverbs','ಜ್ಞಾನೋಕ್ತಿಗಳು',31,'OT',['prov','pro','jnanoktigalu','gnanoktigalu']],
-  ['ECC','Ecclesiastes','ಪ್ರಸಂಗಿ',12,'OT',['eccl','ecc','prasangi']],
-  ['SNG','Song of Solomon','ಪರಮಗೀತ',8,'OT',['song','canticles','paramageeta','song of songs']],
-  ['ISA','Isaiah','ಯೆಶಾಯ',66,'OT',['isa','yesai','yesaya','yeshaya','eshaya']],
-  ['JER','Jeremiah','ಯೆರೆಮೀಯ',52,'OT',['jer','yeremeeya','yeremiya']],
-  ['LAM','Lamentations','ಪ್ರಲಾಪಗಳು',5,'OT',['lam','pralapagalu']],
-  ['EZK','Ezekiel','ಯೆಹೆಜ್ಕೇಲ',48,'OT',['ezek','ezk','yehejkela','yehezkel']],
-  ['DAN','Daniel','ದಾನಿಯೇಲ',12,'OT',['dan','daaneeyela','daniyela']],
-  ['HOS','Hosea','ಹೋಶೇಯ',14,'OT',['hos','hosheya']],
-  ['JOL','Joel','ಯೋವೇಲ',3,'OT',['yovel','yovela']],
-  ['AMO','Amos','ಆಮೋಸ',9,'OT',['aamosa','amosa']],
-  ['OBA','Obadiah','ಓಬದ್ಯ',1,'OT',['obad','oba','obadya']],
-  ['JON','Jonah','ಯೋನ',4,'OT',['yona','yonah']],
-  ['MIC','Micah','ಮೀಕ',7,'OT',['mic','meeka']],
-  ['NAM','Nahum','ನಹೂಮ',3,'OT',['nah','nam','nahooma']],
-  ['HAB','Habakkuk','ಹಬಕ್ಕೂಕ',3,'OT',['hab','habakkooka']],
-  ['ZEP','Zephaniah','ಚೆಫನ್ಯ',3,'OT',['zeph','zep','chephanya']],
-  ['HAG','Haggai','ಹಗ್ಗಾಯ',2,'OT',['hag','haggaya']],
-  ['ZEC','Zechariah','ಜೆಕರ್ಯ',14,'OT',['zech','zec','jekarya']],
-  ['MAL','Malachi','ಮಲಾಕಿ',4,'OT',['mal','malaaki']],
-  ['MAT','Matthew','ಮತ್ತಾಯ',28,'NT',['matt','mat','mattaya','matthaya']],
-  ['MRK','Mark','ಮಾರ್ಕ',16,'NT',['mk','mrk','marka']],
-  ['LUK','Luke','ಲೂಕ',24,'NT',['lk','luk','luka','looka']],
-  ['JHN','John','ಯೋಹಾನ',21,'NT',['jn','jhn','yohana','yohanan','johana']],
-  ['ACT','Acts','ಅಪೊಸ್ತಲರ ಕೃತ್ಯಗಳು',28,'NT',['acts of the apostles','apostalara krutyagalu','krutyagalu']],
-  ['ROM','Romans','ರೋಮಾಪುರದವರಿಗೆ',16,'NT',['rom','romapuradavarige']],
-  ['1CO','1 Corinthians','1 ಕೊರಿಂಥದವರಿಗೆ',16,'NT',['1 cor','1corinthians','korinthadavarige']],
-  ['2CO','2 Corinthians','2 ಕೊರಿಂಥದವರಿಗೆ',13,'NT',['2 cor','2corinthians']],
-  ['GAL','Galatians','ಗಲಾತ್ಯದವರಿಗೆ',6,'NT',['gal','galatyadavarige']],
-  ['EPH','Ephesians','ಎಫೆಸದವರಿಗೆ',6,'NT',['eph','ephesadavarige','efesadavarige']],
-  ['PHP','Philippians','ಫಿಲಿಪ್ಪಿಯವರಿಗೆ',4,'NT',['phil','php','philippiyavarige']],
-  ['COL','Colossians','ಕೊಲೊಸ್ಸೆಯವರಿಗೆ',4,'NT',['col','kolosseyavarige']],
-  ['1TH','1 Thessalonians','1 ಥೆಸಲೋನೀಕದವರಿಗೆ',5,'NT',['1 thess','1thessalonians','thesaloneekadavarige']],
-  ['2TH','2 Thessalonians','2 ಥೆಸಲೋನೀಕದವರಿಗೆ',3,'NT',['2 thess','2thessalonians']],
-  ['1TI','1 Timothy','1 ತಿಮೊಥೆಯನಿಗೆ',6,'NT',['1 tim','1timothy','timotheyanige']],
-  ['2TI','2 Timothy','2 ತಿಮೊಥೆಯನಿಗೆ',4,'NT',['2 tim','2timothy']],
-  ['TIT','Titus','ತೀತನಿಗೆ',3,'NT',['tit','teetanige']],
-  ['PHM','Philemon','ಫಿಲೆಮೋನನಿಗೆ',1,'NT',['philem','phm','philemonanige']],
-  ['HEB','Hebrews','ಇಬ್ರಿಯರಿಗೆ',13,'NT',['heb','ibriyarige']],
-  ['JAS','James','ಯಾಕೋಬನು',5,'NT',['jas','yakobanu','jakob']],
-  ['1PE','1 Peter','1 ಪೇತ್ರನು',5,'NT',['1 pet','1peter','petranu']],
-  ['2PE','2 Peter','2 ಪೇತ್ರನು',3,'NT',['2 pet','2peter']],
-  ['1JN','1 John','1 ಯೋಹಾನನು',5,'NT',['1 jn','1john','yohananu']],
-  ['2JN','2 John','2 ಯೋಹಾನನು',1,'NT',['2 jn','2john']],
-  ['3JN','3 John','3 ಯೋಹಾನನು',1,'NT',['3 jn','3john']],
-  ['JUD','Jude','ಯೂದನು',1,'NT',['yoodanu','judah']],
-  ['REV','Revelation','ಪ್ರಕಟನೆ',22,'NT',['rev','prakatane','revelations']]
+  ['GEN','Genesis','ಆದಿಕಾಂಡ','ఆదికాండం','ஆதியாகமம்',50,'OT',['gen','aadikaanda','adikanda','aadikaandam','aathiyaagamam']],
+  ['EXO','Exodus','ವಿಮೋಚನಕಾಂಡ','నిర్గమకాండం','யாத்திராகமம்',40,'OT',['ex','exod','vimochanakanda','nirgamakaandam','yaathiraagamam']],
+  ['LEV','Leviticus','ಯಾಜಕಕಾಂಡ','లేవీకాండం','லேவியராகமம்',27,'OT',['lev','yajakakanda']],
+  ['NUM','Numbers','ಅರಣ್ಯಕಾಂಡ','సంఖ్యాకాండం','எண்ணாகமம்',36,'OT',['num','aranyakanda']],
+  ['DEU','Deuteronomy','ಧರ್ಮೋಪದೇಶಕಾಂಡ','ద్వితీయోపదేశ కాండము','உபாகமம்',34,'OT',['deut','deu','dharmopadeshakanda']],
+  ['JOS','Joshua','ಯೆಹೋಶುವ','యెహోషువా','யோசுவா',24,'OT',['josh','jos','yehoshua','yehoshuv']],
+  ['JDG','Judges','ನ್ಯಾಯಸ್ಥಾಪಕರು','న్యాయాధిపతులు','நியாயாதிபதிகள்',21,'OT',['judg','jdg','nyayasthapakaru']],
+  ['RUT','Ruth','ರೂತಳು','రూతు','ரூத்',4,'OT',['rut','roothalu','ruthalu']],
+  ['1SA','1 Samuel','1 ಸಮುವೇಲ','1 సమూయేలు','1 சாமுவேல்',31,'OT',['1 sam','1samuel','samuvel']],
+  ['2SA','2 Samuel','2 ಸಮುವೇಲ','2 సమూయేలు','2 சாமுவேல்',24,'OT',['2 sam','2samuel']],
+  ['1KI','1 Kings','1 ಅರಸುಗಳು','1 రాజులు','1 இராஜாக்கள்',22,'OT',['1 kgs','1kings','arasugalu']],
+  ['2KI','2 Kings','2 ಅರಸುಗಳು','2 రాజులు','2 இராஜாக்கள்',25,'OT',['2 kgs','2kings']],
+  ['1CH','1 Chronicles','1 ಪೂರ್ವಕಾಲವೃತ್ತಾಂತ','1 దినవృత్తాంతాలు','1 நாளாகமம்',29,'OT',['1 chron','1chronicles','poorvakaalavruttanta']],
+  ['2CH','2 Chronicles','2 ಪೂರ್ವಕಾಲವೃತ್ತಾಂತ','2 దినవృత్తాంతాలు','2 நாளாகமம்',36,'OT',['2 chron','2chronicles']],
+  ['EZR','Ezra','ಎಜ್ರ','ఎజ్రా','எஸ்றா',10,'OT',['ezr','ejra']],
+  ['NEH','Nehemiah','ನೆಹೆಮೀಯ','నెహెమ్యా','நெகேமியா',13,'OT',['neh','nehemeeya']],
+  ['EST','Esther','ಎಸ್ತೇರಳು','ఎస్తేరు','எஸ்தர்',10,'OT',['est','estheralu','esther']],
+  ['JOB','Job','ಯೋಬ','యోబు','யோபு',42,'OT',['yob','yoba']],
+  ['PSA','Psalms','ಕೀರ್ತನೆಗಳು','కీర్తనలు','சங்கீதங்கள்',150,'OT',['psalm','ps','psa','keerthanegalu','kirthanegalu','sankeerthane','keerthanalu','sangeethangal','sangitham']],
+  ['PRO','Proverbs','ಜ್ಞಾನೋಕ್ತಿಗಳು','సామెతలు','நீதிமொழிகள்',31,'OT',['prov','pro','jnanoktigalu','gnanoktigalu']],
+  ['ECC','Ecclesiastes','ಪ್ರಸಂಗಿ','ప్రసంగి','பிரசங்கி',12,'OT',['eccl','ecc','prasangi']],
+  ['SNG','Song of Solomon','ಪರಮಗೀತ','పరమ గీతము','உன்னதப்பாட்டு',8,'OT',['song','canticles','paramageeta','song of songs','paramageethamu','unnathapaattu']],
+  ['ISA','Isaiah','ಯೆಶಾಯ','యెషయా','ஏசாயா',66,'OT',['isa','yesai','yesaya','yeshaya','eshaya','yeshayaa','esaayaa']],
+  ['JER','Jeremiah','ಯೆರೆಮೀಯ','యిర్మీయా','எரேமியா',52,'OT',['jer','yeremeeya','yeremiya']],
+  ['LAM','Lamentations','ಪ್ರಲಾಪಗಳು','విలాప వాక్యములు','புலம்பல்கள்',5,'OT',['lam','pralapagalu']],
+  ['EZK','Ezekiel','ಯೆಹೆಜ್ಕೇಲ','యెహెజ్కేలు','எசேக்கியேல்',48,'OT',['ezek','ezk','yehejkela','yehezkel']],
+  ['DAN','Daniel','ದಾನಿಯೇಲ','దానియేలు','தானியேல்',12,'OT',['dan','daaneeyela','daniyela']],
+  ['HOS','Hosea','ಹೋಶೇಯ','హోషేయ','ஓசியா',14,'OT',['hos','hosheya']],
+  ['JOL','Joel','ಯೋವೇಲ','యోవేలు','யோவேல்',3,'OT',['yovel','yovela']],
+  ['AMO','Amos','ಆಮೋಸ','ఆమోసు','ஆமோஸ்',9,'OT',['aamosa','amosa']],
+  ['OBA','Obadiah','ಓಬದ್ಯ','ఓబద్యా','ஒபதியா',1,'OT',['obad','oba','obadya']],
+  ['JON','Jonah','ಯೋನ','యోనా','யோனா',4,'OT',['yona','yonah']],
+  ['MIC','Micah','ಮೀಕ','మీకా','மீகா',7,'OT',['mic','meeka']],
+  ['NAM','Nahum','ನಹೂಮ','నహూము','நாகூம்',3,'OT',['nah','nam','nahooma']],
+  ['HAB','Habakkuk','ಹಬಕ್ಕೂಕ','హబక్కూకు','ஆபகூக்',3,'OT',['hab','habakkooka']],
+  ['ZEP','Zephaniah','ಚೆಫನ್ಯ','జెఫన్యా','செப்பனியா',3,'OT',['zeph','zep','chephanya']],
+  ['HAG','Haggai','ಹಗ್ಗಾಯ','హగ్గయి','ஆகாய்',2,'OT',['hag','haggaya']],
+  ['ZEC','Zechariah','ಜೆಕರ್ಯ','జెకర్యా','சகரியா',14,'OT',['zech','zec','jekarya']],
+  ['MAL','Malachi','ಮಲಾಕಿ','మలాకీ','மல்கியா',4,'OT',['mal','malaaki']],
+  ['MAT','Matthew','ಮತ್ತಾಯ','మత్తయి','மத்தேயு',28,'NT',['matt','mat','mattaya','matthaya','matthayi','matthey','matthai']],
+  ['MRK','Mark','ಮಾರ್ಕ','మార్కు','மாற்கு',16,'NT',['mk','mrk','marka','maarku','marku']],
+  ['LUK','Luke','ಲೂಕ','లూకా','லூக்கா',24,'NT',['lk','luk','luka','looka','looka','lukka','luukkaa']],
+  ['JHN','John','ಯೋಹಾನ','యోహాను','யோவான்',21,'NT',['jn','jhn','yohana','yohanan','johana','yohanu','yovaan','yohan']],
+  ['ACT','Acts','ಅಪೊಸ್ತಲರ ಕೃತ್ಯಗಳು','అపోస్తలుల కార్యములు','அப்போஸ்தலருடைய நடபடிகள்',28,'NT',['acts of the apostles','apostalara krutyagalu','krutyagalu','apostalula kaaryamulu','nadapadigal']],
+  ['ROM','Romans','ರೋಮಾಪುರದವರಿಗೆ','రోమీయులకు','ரோமர்',16,'NT',['rom','romapuradavarige','romeeyulaku','romar']],
+  ['1CO','1 Corinthians','1 ಕೊರಿಂಥದವರಿಗೆ','1 కొరింతీయులకు','1 கொரிந்தியர்',16,'NT',['1 cor','1corinthians','korinthadavarige']],
+  ['2CO','2 Corinthians','2 ಕೊರಿಂಥದವರಿಗೆ','2 కొరింతీయులకు','2 கொரிந்தியர்',13,'NT',['2 cor','2corinthians']],
+  ['GAL','Galatians','ಗಲಾತ್ಯದವರಿಗೆ','గలతీయులకు','கலாத்தியர்',6,'NT',['gal','galatyadavarige']],
+  ['EPH','Ephesians','ಎಫೆಸದವರಿಗೆ','ఎఫెసీయులకు','எபேசியர்',6,'NT',['eph','ephesadavarige','efesadavarige']],
+  ['PHP','Philippians','ಫಿಲಿಪ್ಪಿಯವರಿಗೆ','ఫిలిప్పీయులకు','பிலிப்பியர்',4,'NT',['phil','php','philippiyavarige']],
+  ['COL','Colossians','ಕೊಲೊಸ್ಸೆಯವರಿಗೆ','కొలస్సయులకు','கொலோசெயர்',4,'NT',['col','kolosseyavarige']],
+  ['1TH','1 Thessalonians','1 ಥೆಸಲೋನೀಕದವರಿಗೆ','1 తెస్సలోనీకయులకు','1 தெசலோனிக்கேயர்',5,'NT',['1 thess','1thessalonians','thesaloneekadavarige']],
+  ['2TH','2 Thessalonians','2 ಥೆಸಲೋನೀಕದವರಿಗೆ','2 తెస్సలోనీకయులకు','2 தெசலோனிக்கேயர்',3,'NT',['2 thess','2thessalonians']],
+  ['1TI','1 Timothy','1 ತಿಮೊಥೆಯನಿಗೆ','1 తిమోతికి','1 தீமோத்தேயு',6,'NT',['1 tim','1timothy','timotheyanige']],
+  ['2TI','2 Timothy','2 ತಿಮೊಥೆಯನಿಗೆ','2 తిమోతికి','2 தீமோத்தேயு',4,'NT',['2 tim','2timothy']],
+  ['TIT','Titus','ತೀತನಿಗೆ','తీతుకు','தீத்து',3,'NT',['tit','teetanige']],
+  ['PHM','Philemon','ಫಿಲೆಮೋನನಿಗೆ','ఫిలేమోనుకు','பிலேமோன்',1,'NT',['philem','phm','philemonanige']],
+  ['HEB','Hebrews','ಇಬ್ರಿಯರಿಗೆ','హెబ్రీయులకు','எபிரெயர்',13,'NT',['heb','ibriyarige']],
+  ['JAS','James','ಯಾಕೋಬನು','యాకోబు','யாக்கோபு',5,'NT',['jas','yakobanu','jakob']],
+  ['1PE','1 Peter','1 ಪೇತ್ರನು','1 పేతురు','1 பேதுரு',5,'NT',['1 pet','1peter','petranu']],
+  ['2PE','2 Peter','2 ಪೇತ್ರನು','2 పేతురు','2 பேதுரு',3,'NT',['2 pet','2peter']],
+  ['1JN','1 John','1 ಯೋಹಾನನು','1 యోహాను','1 யோவான்',5,'NT',['1 jn','1john','yohananu']],
+  ['2JN','2 John','2 ಯೋಹಾನನು','2 యోహాను','2 யோவான்',1,'NT',['2 jn','2john']],
+  ['3JN','3 John','3 ಯೋಹಾನನು','3 యోహాను','3 யோவான்',1,'NT',['3 jn','3john']],
+  ['JUD','Jude','ಯೂದನು','యూదా','யூதா',1,'NT',['yoodanu','judah']],
+  ['REV','Revelation','ಪ್ರಕಟನೆ','ప్రకటన','வெளிப்படுத்தின விசேஷம்',22,'NT',['rev','prakatane','revelations','prakatana','velippaduthina visesham']]
 ].map(function (b) {
-  return { id: b[0], en: b[1], kn: b[2], chapters: b[3], testament: b[4], aliases: b[5] };
+  return { id: b[0], en: b[1], kn: b[2], te: b[3], ta: b[4], chapters: b[5], testament: b[6], aliases: b[7] };
 });
 
 var BOOK_BY_ID = {};
@@ -105,10 +130,24 @@ var KN_NUMBERS = {
   'ಇಪ್ಪತ್ತೊಂಬತ್ತು':29,'ಮೂವತ್ತು':30,'ನಲವತ್ತು':40,'ಐವತ್ತು':50,'ಅರವತ್ತು':60,'ಎಪ್ಪತ್ತು':70,'ಎಂಬತ್ತು':80,'ತೊಂಬತ್ತು':90
 };
 var KN_DIGITS = '೦೧೨೩೪೫೬೭೮೯';
+var TE_NUMBERS = {
+  'సున్నా':0,'ఒకటి':1,'రెండు':2,'మూడు':3,'నాలుగు':4,'ఐదు':5,'ఆరు':6,'ఏడు':7,'ఎనిమిది':8,'తొమ్మిది':9,
+  'పది':10,'పదకొండు':11,'పన్నెండు':12,'పదమూడు':13,'పద్నాలుగు':14,'పదిహేను':15,'పదహారు':16,
+  'పదిహేడు':17,'పద్దెనిమిది':18,'పంతొమ్మిది':19,'ఇరవై':20,'ముప్పై':30,'నలభై':40,'యాభై':50,
+  'అరవై':60,'డెబ్బై':70,'ఎనభై':80,'తొంభై':90
+};
+var TA_NUMBERS = {
+  'பூஜ்ஜியம்':0,'ஒன்று':1,'இரண்டு':2,'மூன்று':3,'நான்கு':4,'ஐந்து':5,'ஆறு':6,'ஏழு':7,'எட்டு':8,'ஒன்பது':9,
+  'பத்து':10,'பதினொன்று':11,'பன்னிரண்டு':12,'பதிமூன்று':13,'பதினான்கு':14,'பதினைந்து':15,'பதினாறு':16,
+  'பதினேழு':17,'பதினெட்டு':18,'பத்தொன்பது':19,'இருபது':20,'முப்பது':30,'நாற்பது':40,'ஐம்பது':50,
+  'அறுபது':60,'எழுபது':70,'எண்பது':80,'தொண்ணூறு':90
+};
 
 function normalizeText(s) {
   s = String(s || '');
   s = s.replace(/[೦-೯]/g, function (d) { return String(KN_DIGITS.indexOf(d)); });
+  s = s.replace(/[౦-౯]/g, function (d) { return String('౦౧౨౩౪౫౬౭౮౯'.indexOf(d)); });
+  s = s.replace(/[௦-௯]/g, function (d) { return String('௦௧௨௩௪௫௬௭௮௯'.indexOf(d)); });
   s = s.toLowerCase();
   s = s.replace(/[’']/g, '');
   s = s.replace(/[:\/.,;|_-]+/g, ' ');
@@ -125,7 +164,7 @@ function parseNumberTokens(tokens) {
   for (var i = 0; i < tokens.length; i++) {
     var t = tokens[i];
     if (/^\d+$/.test(t)) { flush(); numbers.push(parseInt(t, 10)); continue; }
-    if (t === 'hundred' || t === 'ನೂರು') {
+    if (t === 'hundred' || t === 'ನೂರು' || t === 'వంద' || t === 'நூறு') {
       if (current === null) current = 100;
       else if (lastScale < 100) current = current * 100;
       else { flush(); current = 100; }
@@ -134,6 +173,8 @@ function parseNumberTokens(tokens) {
     var val = null;
     if (Object.prototype.hasOwnProperty.call(EN_NUMBERS, t)) val = EN_NUMBERS[t];
     else if (Object.prototype.hasOwnProperty.call(KN_NUMBERS, t)) val = KN_NUMBERS[t];
+    else if (Object.prototype.hasOwnProperty.call(TE_NUMBERS, t)) val = TE_NUMBERS[t];
+    else if (Object.prototype.hasOwnProperty.call(TA_NUMBERS, t)) val = TA_NUMBERS[t];
     if (val === null) { flush(); continue; }
     var scale = val >= 20 ? 10 : 1;
     if (current === null) { current = val; lastScale = scale; }
@@ -146,10 +187,11 @@ function parseNumberTokens(tokens) {
 
 /* All searchable names for a book, as normalized token arrays. */
 function bookNameForms(book) {
-  var forms = [book.en, book.kn, book.id].concat(book.aliases);
-  /* also Kannada name without its leading number, e.g. "ಯೋಹಾನನು" */
-  forms.push(book.kn.replace(/^\d+\s+/, ''));
-  forms.push(book.en.replace(/^\d+\s+/, ''));
+  var forms = [book.en, book.kn, book.te, book.ta, book.id].concat(book.aliases);
+  /* also names without a leading number, e.g. "ಯೋಹಾನನು", "యోహాను", "யோவான்" */
+  ['en', 'kn', 'te', 'ta'].forEach(function (l) {
+    forms.push(book[l].replace(/^\d+\s+/, ''));
+  });
   return forms.map(normalizeText).filter(Boolean);
 }
 
@@ -167,10 +209,10 @@ function parseReference(input) {
 
   /* Split off an explicit verse part: "... verse 11" / "... ವಚನ ಹನ್ನೊಂದು" */
   var versePart = null;
-  var verseMatch = text.match(/^(.*?)\s+(?:verse|verses|v|ವಚನ|ವಾಕ್ಯ)\s+(.+)$/);
+  var verseMatch = text.match(/^(.*?)\s+(?:verse|verses|v|ವಚನ|ವಾಕ್ಯ|వచనం|వాక్యం|வசனம்)\s+(.+)$/);
   if (verseMatch) { text = verseMatch[1]; versePart = verseMatch[2]; }
   /* Drop chapter filler words */
-  text = text.replace(/\b(chapter|chap|ch)\b/g, ' ').replace(/ಅಧ್ಯಾಯ/g, ' ');
+  text = text.replace(/\b(chapter|chap|ch)\b/g, ' ').replace(/ಅಧ್ಯಾಯ/g, ' ').replace(/అధ్యాయం/g, ' ').replace(/அதிகாரம்/g, ' ');
   text = text.replace(/\s+/g, ' ').trim();
 
   /* Longest book-name match at the start of the text. */
@@ -216,7 +258,7 @@ function parseReference(input) {
 
 var state = {
   bookId: 'GEN', chapter: 1, verse: null,
-  lang: 'both', fontStep: 0, verses: [], headings: {}
+  lang: 'en-kn', fontStep: 0, verses: [], headings: {}
 };
 
 function $(id) { return document.getElementById(id); }
@@ -246,6 +288,25 @@ function readChapterCache(bookId, chapter) {
 }
 
 function writeChapterCache(bookId, chapter, data) {
+  /* Merge with any cached copy so switching language pair does not
+     lose languages fetched earlier (verse objects hold en/kn/te/ta). */
+  var existing = readChapterCache(bookId, chapter);
+  if (existing) {
+    var byNum = {};
+    existing.verses.forEach(function (v) { byNum[v.n] = v; });
+    data.verses.forEach(function (v) {
+      var old = byNum[v.n];
+      if (old) {
+        LANG_ORDER.forEach(function (l) { if (!v[l] && old[l]) v[l] = old[l]; });
+      }
+      byNum[v.n] = v;
+    });
+    data.verses = Object.keys(byNum).map(Number).sort(function (a, b) { return a - b; })
+      .map(function (n) { return byNum[n]; });
+    var mergedHeadings = existing.headings || {};
+    Object.keys(data.headings || {}).forEach(function (k) { mergedHeadings[k] = data.headings[k]; });
+    data.headings = mergedHeadings;
+  }
   lsSet(chapterCacheKey(bookId, chapter), data);
   /* keep at most ~60 cached chapters */
   try {
@@ -290,40 +351,43 @@ function extractChapter(json) {
   return { verses: verses, headings: headings };
 }
 
-function loadChapter(bookId, chapter) {
-  var urls = {
-    en: API_BASE + '/' + TRANSLATIONS.en + '/' + bookId + '/' + chapter + '.simple.json',
-    kn: API_BASE + '/' + TRANSLATIONS.kn + '/' + bookId + '/' + chapter + '.simple.json'
-  };
+function loadChapter(bookId, chapter, langs) {
+  langs = (langs && langs.length) ? langs : selectedLangs();
   var settle = function (p) {
     return p.then(function (v) { return { ok: true, value: v }; },
                   function (e) { return { ok: false, error: e }; });
   };
-  return Promise.all([settle(fetchJson(urls.en)), settle(fetchJson(urls.kn))])
-    .then(function (results) {
-      var en = results[0], kn = results[1];
-      if (!en.ok && !kn.ok) throw new Error('network');
-      var enData = en.ok ? extractChapter(en.value) : { verses: {}, headings: {} };
-      var knData = kn.ok ? extractChapter(kn.value) : { verses: {}, headings: {} };
-      var numbers = {};
-      Object.keys(enData.verses).forEach(function (n) { numbers[n] = true; });
-      Object.keys(knData.verses).forEach(function (n) { numbers[n] = true; });
-      var verses = Object.keys(numbers).map(Number).sort(function (a, b) { return a - b; })
-        .map(function (n) {
-          return { n: n, en: enData.verses[n] || '', kn: knData.verses[n] || '' };
-        });
-      if (!verses.length) throw new Error('empty');
-      var headings = {};
-      Object.keys(knData.headings).forEach(function (k) { headings[k] = knData.headings[k]; });
-      Object.keys(enData.headings).forEach(function (k) {
-        if (!headings[k]) headings[k] = enData.headings[k];
-      });
-      return {
-        verses: verses, headings: headings,
-        missing: !en.ok ? 'en' : (!kn.ok ? 'kn' : null),
-        fromCache: false
-      };
+  var requests = langs.map(function (lang) {
+    var url = API_BASE + '/' + TRANSLATIONS[lang] + '/' + bookId + '/' + chapter + '.simple.json';
+    return settle(fetchJson(url));
+  });
+  return Promise.all(requests).then(function (results) {
+    var dataByLang = {}, missing = [];
+    langs.forEach(function (lang, i) {
+      if (results[i].ok) dataByLang[lang] = extractChapter(results[i].value);
+      else { dataByLang[lang] = { verses: {}, headings: {} }; missing.push(lang); }
     });
+    if (missing.length === langs.length) throw new Error('network');
+    var numbers = {};
+    langs.forEach(function (lang) {
+      Object.keys(dataByLang[lang].verses).forEach(function (n) { numbers[n] = true; });
+    });
+    var verses = Object.keys(numbers).map(Number).sort(function (a, b) { return a - b; })
+      .map(function (n) {
+        var v = { n: n, en: '', kn: '', te: '', ta: '' };
+        langs.forEach(function (lang) { v[lang] = dataByLang[lang].verses[n] || ''; });
+        return v;
+      });
+    if (!verses.length) throw new Error('empty');
+    /* Headings: prefer a non-English selected language, English fallback. */
+    var headings = {};
+    langs.slice().reverse().forEach(function (lang) {
+      Object.keys(dataByLang[lang].headings).forEach(function (k) {
+        headings[k] = dataByLang[lang].headings[k];
+      });
+    });
+    return { verses: verses, headings: headings, missing: missing, fromCache: false };
+  });
 }
 
 /* ---------- rendering ---------- */
@@ -341,10 +405,12 @@ function book() { return BOOK_BY_ID[state.bookId]; }
 
 function updateHeader() {
   var b = book();
-  $('bookBtnText').textContent = b.en + ' · ' + b.kn;
+  $('bookBtnText').textContent = selectedLangs().map(function (l) { return b[l]; }).join(' · ');
   $('chapterBtnText').textContent = String(state.chapter);
   $('chapterTitle').textContent = b.en + ' ' + state.chapter;
-  $('chapterTitleKn').textContent = b.kn + ' ' + state.chapter;
+  var titleEl = $('chapterTitleKn');
+  titleEl.textContent = b[secondaryLang()] + ' ' + state.chapter;
+  titleEl.lang = secondaryLang();
   if ($('readerRef')) $('readerRef').textContent = b.en + ' ' + state.chapter + (state.verse ? ':' + state.verse : '');
   document.title = b.en + ' ' + state.chapter + ' — Calvary Bible';
   var idx = BOOKS.indexOf(b);
@@ -392,16 +458,21 @@ function renderVerses() {
       markEl.textContent = (marks.bookmark ? '🔖' : '') + (marks.note ? '📝' : '');
       el.appendChild(markEl);
     }
-    if (v.en) {
-      var en = document.createElement('p');
-      en.className = 'verse-en'; en.textContent = v.en;
-      el.appendChild(en);
-    }
-    if (v.kn) {
-      var kn = document.createElement('p');
-      kn.className = 'verse-kn'; kn.lang = 'kn'; kn.textContent = v.kn;
-      el.appendChild(kn);
-    }
+    var langs = selectedLangs();
+    langs.forEach(function (lang) {
+      if (!v[lang]) return;
+      var para = document.createElement('p');
+      para.className = 'verse-text verse-' + lang;
+      para.lang = lang;
+      if (langs.length > 2) {
+        var label = document.createElement('span');
+        label.className = 'verse-lang-label';
+        label.textContent = LANG_INFO[lang].native;
+        para.appendChild(label);
+      }
+      para.appendChild(document.createTextNode(v[lang]));
+      el.appendChild(para);
+    });
     if (marks.note) {
       var noteEl = document.createElement('p');
       noteEl.className = 'verse-note'; noteEl.textContent = '📝 ' + marks.note;
@@ -427,11 +498,8 @@ function renderVerses() {
 }
 
 function verseCopyText(v) {
-  var b = book();
-  var lines = ['📖 ' + b.en + ' ' + state.chapter + ':' + v.n +
-               ' · ' + b.kn + ' ' + state.chapter + ':' + v.n];
-  if (state.lang !== 'kn' && v.en) lines.push(v.en);
-  if (state.lang !== 'en' && v.kn) lines.push(v.kn);
+  var lines = ['📖 ' + refLabel(state.bookId, state.chapter, v.n)];
+  selectedLangs().forEach(function (lang) { if (v[lang]) lines.push(v[lang]); });
   lines.push('— Calvary AG Church, Hoskote');
   return lines.join('\n');
 }
@@ -514,10 +582,9 @@ function openChapter(bookId, chapter, verse) {
         state.verse = null; savePrefs();
       }
     }
-    if (data.missing === 'kn') {
-      setStatus('Kannada text could not be loaded right now. English is shown — tap Try again for both.', true);
-    } else if (data.missing === 'en') {
-      setStatus('English text could not be loaded right now. Kannada is shown — tap Try again for both.', true);
+    if (data.missing && data.missing.length) {
+      var missingNames = data.missing.map(function (l) { return LANG_INFO[l].name; }).join(', ');
+      setStatus(missingNames + ' text could not be loaded right now. Other selected language is shown — tap Try again.', true);
     }
   }).catch(function () {
     if (seq !== loadSeq) return;
@@ -579,7 +646,7 @@ function setIndexTab(tab) {
   $('bookSearch').style.display = tab === 'books' ? '' : 'none';
   var b = BOOK_BY_ID[indexState.bookId];
   $('pickerTitle').textContent = tab === 'books' ? 'Index · ಸೂಚಿ' :
-    b.en + ' · ' + b.kn + (tab === 'verses' ? ' ' + indexState.chapter : '');
+    b.en + ' · ' + b[secondaryLang()] + (tab === 'verses' ? ' ' + indexState.chapter : '');
   if (tab === 'books') renderBookList($('bookSearch').value || '');
   else if (tab === 'chapters') renderChapterGrid();
   else renderVerseGrid();
@@ -595,7 +662,7 @@ function renderBookList(query) {
     return bookNameForms(b).some(function (f) { return f.indexOf(q) !== -1; });
   });
   if (!matched.length) {
-    body.innerHTML = '<p class="no-results">No book found. Try “John” or “ಯೋಹಾನ”.</p>';
+    body.innerHTML = '<p class="no-results">No book found. Try “John”, “ಯೋಹಾನ”, “యోహాను” or “யோவான்”.</p>';
     return;
   }
   var list = document.createElement('div');
@@ -607,7 +674,7 @@ function renderBookList(query) {
     var en = document.createElement('span');
     en.className = 'book-en'; en.textContent = b.en;
     var kn = document.createElement('span');
-    kn.className = 'book-kn'; kn.lang = 'kn'; kn.textContent = b.kn;
+    kn.className = 'book-kn'; kn.lang = secondaryLang(); kn.textContent = b[secondaryLang()];
     btn.appendChild(en); btn.appendChild(kn);
     btn.addEventListener('click', function () {
       indexState.bookId = b.id;
@@ -740,9 +807,7 @@ function doSearch(text) {
     return;
   }
   var b = BOOK_BY_ID[ref.bookId];
-  status.textContent = 'Opening ' + b.en + ' ' + ref.chapter +
-    (ref.verse ? ':' + ref.verse : '') + ' · ' + b.kn + ' ' + ref.chapter +
-    (ref.verse ? ':' + ref.verse : '');
+  status.textContent = 'Opening ' + refLabel(ref.bookId, ref.chapter, ref.verse);
   showView('bible');
   openChapter(ref.bookId, ref.chapter, ref.verse);
 }
@@ -788,15 +853,14 @@ function setupVoice() {
   micBtn.addEventListener('click', function () {
     if (listening && recognition) { recognition.stop(); return; }
     recognition = new Recognition();
-    recognition.lang = state.lang === 'kn' ? 'kn-IN' : 'en-IN';
+    recognition.lang = LANG_INFO[secondaryLang()].speech;
     recognition.interimResults = false;
     recognition.maxAlternatives = 3;
     recognition.onstart = function () {
       listening = true;
       micBtn.classList.add('is-listening');
-      $('searchStatus').textContent = state.lang === 'kn'
-        ? '🎤 ಕೇಳುತ್ತಿದೆ… ಪುಸ್ತಕ, ಅಧ್ಯಾಯ, ವಚನ ಹೇಳಿ'
-        : '🎤 Listening… say book, chapter and verse, e.g. “John chapter 10 verse 11”';
+      $('searchStatus').textContent =
+        '🎤 Listening… say book, chapter and verse, e.g. “John chapter 10 verse 11”';
     };
     recognition.onresult = function (event) {
       var heard = [];
@@ -864,7 +928,7 @@ function speakNext() {
   utter.lang = item.lang;
   var voice = pickVoice(item.lang);
   if (voice) utter.voice = voice;
-  utter.rate = item.lang === 'kn-IN' ? 0.92 : 0.98;
+  utter.rate = item.lang === 'en-IN' ? 0.98 : 0.92;
   currentUtterance = utter;
   var advanced = false;
   var advance = function () {
@@ -891,18 +955,23 @@ function speakItems(items) {
   window.speechSynthesis.cancel();
   speechQueue = items.slice();
   setSpeakingUI(true);
-  /* Warn once if Kannada voice missing, but still try kn-IN */
-  var needsKn = items.some(function (i) { return i.lang === 'kn-IN'; });
-  if (needsKn && !pickVoice('kn-IN')) {
-    toast('No Kannada voice on this phone — trying anyway. ಕನ್ನಡ ಧ್ವನಿ ಇಲ್ಲ.');
+  /* Warn if a selected language voice is missing, but still try it */
+  var missingVoice = LANG_ORDER.filter(function (l) {
+    return l !== 'en' && items.some(function (i) { return i.lang === LANG_INFO[l].speech; }) &&
+      !pickVoice(LANG_INFO[l].speech);
+  });
+  if (missingVoice.length) {
+    toast('No ' + missingVoice.map(function (l) { return LANG_INFO[l].name; }).join('/') +
+      ' voice on this phone — trying anyway.');
   }
   speakNext();
 }
 
 function verseSpeechItems(v) {
   var items = [];
-  if (state.lang !== 'kn' && v.en) items.push({ text: v.en, lang: 'en-IN' });
-  if (state.lang !== 'en' && v.kn) items.push({ text: v.kn, lang: 'kn-IN' });
+  selectedLangs().forEach(function (lang) {
+    if (v[lang]) items.push({ text: v[lang], lang: LANG_INFO[lang].speech });
+  });
   return items;
 }
 
@@ -926,12 +995,10 @@ function setupReadAloud() {
     if (!state.verses.length) { toast('Chapter is still loading…'); return; }
     var b = book();
     var items = [];
-    if (state.lang !== 'kn') {
-      items.push({ text: b.en + ', chapter ' + state.chapter, lang: 'en-IN' });
-    }
-    if (state.lang !== 'en') {
-      items.push({ text: b.kn + ', ಅಧ್ಯಾಯ ' + state.chapter, lang: 'kn-IN' });
-    }
+    selectedLangs().forEach(function (lang) {
+      items.push({ text: b[lang] + ', ' + LANG_INFO[lang].chapterWord + ' ' + state.chapter,
+                   lang: LANG_INFO[lang].speech });
+    });
     state.verses.forEach(function (v) {
       verseSpeechItems(v).forEach(function (item) { items.push(item); });
     });
@@ -1124,45 +1191,69 @@ function setupRegister() {
 
 /* ---------- splash, views, home, plans, more, saved verses ---------- */
 
-/* Built-in splash verses (WEB English + Kannada IRV) so the opening
+/* Built-in splash verses (WEB + Kannada/Telugu/Tamil IRV) so the opening
    page shows a verse instantly/offline, with no network wait. */
 var SPLASH_VERSES = [
   { bookId: 'PSA', chapter: 118, verse: 24,
     en: 'This is the day that the LORD has made. We will rejoice and be glad in it!',
-    kn: 'ಈ ದಿನವು ಯೆಹೋವನಿಂದಲೇ ನೇಮಕವಾದದ್ದು; ಇದರಲ್ಲಿ ನಾವು ಉಲ್ಲಾಸದಿಂದ ಆನಂದಿಸೋಣ.' },
+    kn: 'ಈ ದಿನವು ಯೆಹೋವನಿಂದಲೇ ನೇಮಕವಾದದ್ದು; ಇದರಲ್ಲಿ ನಾವು ಉಲ್ಲಾಸದಿಂದ ಆನಂದಿಸೋಣ.',
+    te: 'ఇది యెహోవా ఏర్పాటు చేసిన దినం. దీనిలో మనం ఉప్పొంగిపోతూ ఆనందించుదాము.',
+    ta: 'இது யெகோவா உண்டாக்கின நாள்; இதிலே சந்தோஷப்பட்டு மகிழ்வோம்.' },
   { bookId: 'PHP', chapter: 4, verse: 13,
     en: 'I can do all things through Christ who strengthens me.',
-    kn: 'ನನ್ನನ್ನು ಬಲಪಡಿಸುವವನ ಮುಖಾಂತರ ನಾನು ಎಲ್ಲವನ್ನೂ ಮಾಡಲು ಶಕ್ತನಾಗಿದ್ದೇನೆ.' },
+    kn: 'ನನ್ನನ್ನು ಬಲಪಡಿಸುವವನ ಮುಖಾಂತರ ನಾನು ಎಲ್ಲವನ್ನೂ ಮಾಡಲು ಶಕ್ತನಾಗಿದ್ದೇನೆ.',
+    te: 'నన్ను బలపరచే వాడి ద్వారా నేను సమస్తాన్నీ చేయగలను.',
+    ta: 'என்னைப் பெலப்படுத்துகிற கிறிஸ்துவினாலே எல்லாவற்றையும் செய்ய எனக்குப் பெலன் உண்டு.' },
   { bookId: 'PSA', chapter: 23, verse: 1,
     en: 'The LORD is my shepherd; I shall lack nothing.',
-    kn: 'ಯೆಹೋವನು ನನಗೆ ಕುರುಬನು; ಕೊರತೆಪಡೆನು.' },
+    kn: 'ಯೆಹೋವನು ನನಗೆ ಕುರುಬನು; ಕೊರತೆಪಡೆನು.',
+    te: 'యెహోవా నా కాపరి. నాకు ఏ లోటూ లేదు.',
+    ta: 'யெகோவா என் மேய்ப்பராக இருக்கிறார்; நான் தாழ்ச்சி அடையமாட்டேன்.' },
   { bookId: 'PRO', chapter: 3, verse: 5,
     en: 'Trust in the LORD with all your heart, and don’t lean on your own understanding.',
-    kn: 'ಸ್ವಬುದ್ಧಿಯನ್ನೇ ಆಧಾರಮಾಡಿಕೊಳ್ಳದೆ ಪೂರ್ಣಮನಸ್ಸಿನಿಂದ ಯೆಹೋವನಲ್ಲಿ ಭರವಸವಿಡು.' },
+    kn: 'ಸ್ವಬುದ್ಧಿಯನ್ನೇ ಆಧಾರಮಾಡಿಕೊಳ್ಳದೆ ಪೂರ್ಣಮನಸ್ಸಿನಿಂದ ಯೆಹೋವನಲ್ಲಿ ಭರವಸವಿಡು.',
+    te: 'నీ స్వంత తెలివితేటలపై ఆధారపడకుండా మనస్ఫూర్తిగా యెహోవాను నమ్ముకో.',
+    ta: 'உன்னுடைய சுயபுத்தியின்மேல் சாயாமல், உன்னுடைய முழு இருதயத்தோடும் கர்த்தரில் நம்பிக்கையாக இருந்து,' },
   { bookId: 'PSA', chapter: 46, verse: 1,
     en: 'God is our refuge and strength, a very present help in trouble.',
-    kn: 'ದೇವರು ನಮಗೆ ಆಶ್ರಯದುರ್ಗವಾಗಿದ್ದಾನೆ; ಆತನು ಇಕ್ಕಟ್ಟಿನಲ್ಲಿ ನಮಗೆ ವಿಶೇಷ ಸಹಾಯಕನು.' },
+    kn: 'ದೇವರು ನಮಗೆ ಆಶ್ರಯದುರ್ಗವಾಗಿದ್ದಾನೆ; ಆತನು ಇಕ್ಕಟ್ಟಿನಲ್ಲಿ ನಮಗೆ ವಿಶೇಷ ಸಹಾಯಕನು.',
+    te: 'దేవుడు మన ఆశ్రయం. మన బలం. సమస్యల్లో మన తక్షణ సహాయం.',
+    ta: 'தேவன் நமக்கு அடைக்கலமும் பெலனும், ஆபத்துக்காலத்தில் அனுகூலமான துணையுமானவர்.' },
   { bookId: 'MAT', chapter: 11, verse: 28,
     en: '“Come to me, all you who labor and are heavily burdened, and I will give you rest.',
-    kn: '“ಎಲೈ ಕಷ್ಟಪಡುವವರೇ, ಹೊರೆಹೊತ್ತವರೇ, ನೀವೆಲ್ಲರೂ ನನ್ನ ಬಳಿಗೆ ಬನ್ನಿರಿ ನಾನು ನಿಮಗೆ ವಿಶ್ರಾಂತಿ ಕೊಡುವೆನು.' },
+    kn: '“ಎಲೈ ಕಷ್ಟಪಡುವವರೇ, ಹೊರೆಹೊತ್ತವರೇ, ನೀವೆಲ್ಲರೂ ನನ್ನ ಬಳಿಗೆ ಬನ್ನಿರಿ ನಾನು ನಿಮಗೆ ವಿಶ್ರಾಂತಿ ಕೊಡುವೆನು.',
+    te: '“మోయలేని బరువు మోస్తూ అలిసిపోయిన మీరంతా నా దగ్గరికి రండి. నేను మీకు విశ్రాంతి నిస్తాను.',
+    ta: 'வருத்தப்பட்டுப் பாரஞ்சுமக்கிறவர்களே! நீங்கள் எல்லோரும் என்னிடத்தில் வாருங்கள்; நான் உங்களுக்கு இளைப்பாறுதல் தருவேன்.' },
   { bookId: 'PSA', chapter: 121, verse: 2,
     en: 'My help comes from the LORD, who made heaven and earth.',
-    kn: 'ಭೂಮಿ, ಆಕಾಶಗಳನ್ನು ನಿರ್ಮಿಸಿದ ಯೆಹೋವನಿಂದಲೇ, ನನ್ನ ಸಹಾಯವು ಬರುತ್ತದೆ.' },
+    kn: 'ಭೂಮಿ, ಆಕಾಶಗಳನ್ನು ನಿರ್ಮಿಸಿದ ಯೆಹೋವನಿಂದಲೇ, ನನ್ನ ಸಹಾಯವು ಬರುತ್ತದೆ.',
+    te: 'యెహోవాయే నాకు సహాయం చేస్తాడు. భూమిని, ఆకాశాలను సృష్టించింది ఆయనే.',
+    ta: 'வானத்தையும் பூமியையும் உண்டாக்கின யெகோவாவிடத்திலிருந்து எனக்கு உதவி வரும்.' },
   { bookId: 'HEB', chapter: 11, verse: 1,
     en: 'Now faith is assurance of things hoped for, proof of things not seen.',
-    kn: 'ನಂಬಿಕೆಯೋ ನಾವು ನಿರೀಕ್ಷಿಸುವಂಥವುಗಳ ಭರವಸೆಯೂ, ಇನ್ನೂ ಕಣ್ಣಿಗೆ ಕಾಣದವುಗಳ ಮೇಲಿನ ನಿಶ್ಚಯವೂ ಆಗಿದೆ.' },
+    kn: 'ನಂಬಿಕೆಯೋ ನಾವು ನಿರೀಕ್ಷಿಸುವಂಥವುಗಳ ಭರವಸೆಯೂ, ಇನ್ನೂ ಕಣ್ಣಿಗೆ ಕಾಣದವುಗಳ ಮೇಲಿನ ನಿಶ್ಚಯವೂ ಆಗಿದೆ.',
+    te: 'విశ్వాసం అంటే ఒక వ్యక్తి నమ్మకంగా ఎదురు చూసే వాటిని గూర్చిన నిశ్చయత. కంటికి కనిపించని వాటి ఉనికి గూర్చిన నమ్మకం.',
+    ta: 'விசுவாசமானது நம்பப்படுகிறவைகளின் உறுதியும், காணப்படாதவைகளின் நிச்சயமுமாக இருக்கிறது.' },
   { bookId: 'PSA', chapter: 19, verse: 14,
     en: 'Let the words of my mouth and the meditation of my heart be acceptable in your sight, LORD, my rock, and my redeemer.',
-    kn: 'ಯೆಹೋವನೇ ನನ್ನ ಶರಣನೇ, ನನ್ನ ವಿಮೋಚಕನೇ, ನನ್ನ ಮಾತುಗಳೂ ಮತ್ತು ನನ್ನ ಹೃದಯದ ಧ್ಯಾನವೂ ನಿನಗೆ ಸಮರ್ಪಕವಾಗಿರಲಿ.' },
+    kn: 'ಯೆಹೋವನೇ ನನ್ನ ಶರಣನೇ, ನನ್ನ ವಿಮೋಚಕನೇ, ನನ್ನ ಮಾತುಗಳೂ ಮತ್ತು ನನ್ನ ಹೃದಯದ ಧ್ಯಾನವೂ ನಿನಗೆ ಸಮರ್ಪಕವಾಗಿರಲಿ.',
+    te: 'యెహోవా, నా ఆశ్రయశిలా, నా విమోచకా, నా నోటి మాటలు, నా హృదయ ధ్యానాలు నీ దృష్టికి అంగీకారం అవుతాయి గాక.',
+    ta: 'என் கன்மலையும் என் மீட்பருமாகிய யெகோவாவே, என் வாயின் வார்த்தைகளும், என் இருதயத்தின் தியானமும், உமது சமுகத்திற்குப் பிரியமாக இருப்பதாக.' },
   { bookId: 'ISA', chapter: 40, verse: 31,
     en: 'But those who wait for the LORD will renew their strength. They will mount up with wings like eagles. They will run, and not be weary. They will walk, and not faint.',
-    kn: 'ಯೆಹೋವನನ್ನು ನಿರೀಕ್ಷಿಸುವವರೋ ಹೊಸ ಬಲವನ್ನು ಹೊಂದುವರು; ಅವರು ಹದ್ದುಗಳಂತೆ ರೆಕ್ಕೆಗಳನ್ನು ಚಾಚಿಕೊಂಡು ಏರುವರು; ಅವರು ಓಡಿ ದಣಿಯರು, ನಡೆದು ಬಳಲರು.' },
+    kn: 'ಯೆಹೋವನನ್ನು ನಿರೀಕ್ಷಿಸುವವರೋ ಹೊಸ ಬಲವನ್ನು ಹೊಂದುವರು; ಅವರು ಹದ್ದುಗಳಂತೆ ರೆಕ್ಕೆಗಳನ್ನು ಚಾಚಿಕೊಂಡು ಏರುವರು; ಅವರು ಓಡಿ ದಣಿಯರು, ನಡೆದು ಬಳಲರು.',
+    te: 'అయితే యెహోవా కోసం కనిపెట్టే వారు నూతన బలం పొందుతారు. వారు పక్షిరాజుల్లాగా రెక్కలు చాపి పైకి ఎగురుతారు. అలసిపోకుండా పరుగెత్తుతారు, సోలిపోకుండా నడిచిపోతారు.',
+    ta: 'யெகோவாவுக்குக் காத்திருக்கிறவர்களோ புதுப்பெலன் அடைந்து, கழுகுகளைப்போலச் இறக்கைகளை அடித்து எழும்புவார்கள்; அவர்கள் ஓடினாலும் இளைப்படையமாட்டார்கள், நடந்தாலும் சோர்வடையமாட்டார்கள்.' },
   { bookId: 'PSA', chapter: 27, verse: 1,
     en: 'The LORD is my light and my salvation. Whom shall I fear? The LORD is the strength of my life. Of whom shall I be afraid?',
-    kn: 'ಯೆಹೋವನು ನನಗೆ ಬೆಳಕೂ, ರಕ್ಷಕನೂ ಆಗಿದ್ದಾನೆ; ನಾನು ಯಾರಿಗೆ ಭಯಪಟ್ಟೆನು? ಯೆಹೋವನು ನನ್ನ ಪ್ರಾಣದ ಆಧಾರವು; ನಾನು ಯಾರಿಗೆ ಹೆದರೇನು?' },
+    kn: 'ಯೆಹೋವನು ನನಗೆ ಬೆಳಕೂ, ರಕ್ಷಕನೂ ಆಗಿದ್ದಾನೆ; ನಾನು ಯಾರಿಗೆ ಭಯಪಟ್ಟೆನು? ಯೆಹೋವನು ನನ್ನ ಪ್ರಾಣದ ಆಧಾರವು; ನಾನು ಯಾರಿಗೆ ಹೆದರೇನು?',
+    te: 'యెహోవా నాకు వెలుగు, నాకు రక్షణ. నేను ఎవరికి భయపడాలి? యెహోవా నా ప్రాణానికి ఆశ్రయం, నేను ఎవరికి బెదరాలి?',
+    ta: 'யெகோவா என் வெளிச்சமும் என் இரட்சிப்புமானவர், யாருக்குப் பயப்படுவேன்? யெகோவா என் வாழ்வின் அடைக்கலமானவர், யாருக்கு பயப்படுவேன்?' },
   { bookId: 'LAM', chapter: 3, verse: 22,
     en: 'It is because of the LORD’s loving kindnesses that we are not consumed, because his mercies don’t fail.',
-    kn: 'ನಾನು ಉಳಿದಿರುವುದು ಒಡಂಬಡಿಕೆಗೆ ಬದ್ಧವಾಗಿರುವ ಆತನ ನಂಬಿಗಸ್ತಿಕೆಯಿಂದಲೇ; ಯೆಹೋವನ ಕೃಪಾವರಗಳ ಕಾರ್ಯಗಳು ನಿಂತುಹೋಗವು.' }
+    kn: 'ನಾನು ಉಳಿದಿರುವುದು ಒಡಂಬಡಿಕೆಗೆ ಬದ್ಧವಾಗಿರುವ ಆತನ ನಂಬಿಗಸ್ತಿಕೆಯಿಂದಲೇ; ಯೆಹೋವನ ಕೃಪಾವರಗಳ ಕಾರ್ಯಗಳು ನಿಂತುಹೋಗವು.',
+    te: 'యెహోవా కృప గలవాడు. ఆయన నిబంధన నమ్మకత్వాన్ని బట్టి మనం ఇంకా పూర్తిగా నాశనం కాలేదు.',
+    ta: 'நாம் அழிந்துபோகாமலிருக்கிறது யெகோவாவுடைய கிருபையே, அவருடைய இரக்கங்களுக்கு முடிவில்லை.' }
 ];
 
 function setupSplash() {
@@ -1176,9 +1267,16 @@ function setupSplash() {
   }
   lsSet('calvaryBible.lastSplashVerse', splashIdx);
   var sv = SPLASH_VERSES[splashIdx];
+  var splashLang = secondaryLang(); /* English + chosen language */
   if ($('splashVerseEn')) $('splashVerseEn').textContent = sv.en;
-  if ($('splashVerseKn')) $('splashVerseKn').textContent = sv.kn;
-  if ($('splashVerseRef')) $('splashVerseRef').textContent = refLabel(sv.bookId, sv.chapter, sv.verse);
+  if ($('splashVerseKn')) {
+    $('splashVerseKn').textContent = sv[splashLang] || sv.kn;
+    $('splashVerseKn').lang = splashLang;
+  }
+  if ($('splashVerseRef')) {
+    $('splashVerseRef').textContent =
+      refLabelFor(sv.bookId, sv.chapter, sv.verse, ['en', splashLang]);
+  }
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var hidden = false;
   function hide() {
@@ -1231,9 +1329,18 @@ function openRef(bookId, chapter, verse) {
   showView('bible');
   openChapter(bookId, chapter, verse || null);
 }
-function refLabel(bookId, chapter, verse) {
+function refLabelFor(bookId, chapter, verse, langs) {
   var b = BOOK_BY_ID[bookId];
-  return b.en + ' ' + chapter + (verse ? ':' + verse : '') + ' · ' + b.kn + ' ' + chapter + (verse ? ':' + verse : '');
+  return langs.map(function (l) {
+    return b[l] + ' ' + chapter + (verse ? ':' + verse : '');
+  }).join(' · ');
+}
+function refLabel(bookId, chapter, verse) {
+  /* English + chosen second language (all-4 mode: English + Kannada ref,
+     verse texts themselves show all four). */
+  var langs = selectedLangs();
+  if (langs.length > 2) langs = ['en', secondaryLang()];
+  return refLabelFor(bookId, chapter, verse, langs);
 }
 
 /* saved verses: bookmarks / highlights / notes */
@@ -1248,8 +1355,8 @@ function verseMarks(bookId, chapter, verse) {
 function updateSaved(bookId, chapter, verse, patch, verseObj) {
   var all = loadSaved();
   var key = verseKey(bookId, chapter, verse);
-  var cur = all[key] || { bookId: bookId, chapter: chapter, verse: verse, en: '', kn: '' };
-  if (verseObj) { cur.en = verseObj.en || cur.en; cur.kn = verseObj.kn || cur.kn; }
+  var cur = all[key] || { bookId: bookId, chapter: chapter, verse: verse, en: '', kn: '', te: '', ta: '' };
+  if (verseObj) { LANG_ORDER.forEach(function (l) { cur[l] = verseObj[l] || cur[l] || ''; }); }
   Object.keys(patch).forEach(function (k) { cur[k] = patch[k]; });
   cur.ts = Date.now();
   if (!cur.bookmark && !cur.highlight && !cur.note) delete all[key];
@@ -1334,6 +1441,42 @@ var DAILY_VERSES = [
   ['PHP',4,6],['PSA',90,12],['1CO',13,4],['JAS',1,5],['PSA',37,5],['REV',21,4]
 ];
 var dailyVerse = null;
+var dailyRefParts = null;
+function renderDaily() {
+  if (!dailyRefParts) return;
+  $('dailyRef').textContent = refLabel(dailyRefParts[0], dailyRefParts[1], dailyRefParts[2]);
+  LANG_ORDER.forEach(function (lang) {
+    var el = $('daily' + lang.charAt(0).toUpperCase() + lang.slice(1));
+    if (!el) return;
+    var show = dailyVerse && selectedLangs().indexOf(lang) !== -1 && dailyVerse[lang];
+    el.hidden = !show;
+    el.textContent = show ? dailyVerse[lang] : '';
+  });
+}
+function refreshDaily() {
+  if (!dailyRefParts) return;
+  var ref = dailyRefParts;
+  var cached = readChapterCache(ref[0], ref[1]);
+  var show = function (verses) {
+    var v = verses.filter(function (x) { return x.n === ref[2]; })[0];
+    if (!v) return;
+    dailyVerse = { bookId: ref[0], chapter: ref[1], verse: ref[2],
+                   en: v.en || '', kn: v.kn || '', te: v.te || '', ta: v.ta || '' };
+    renderDaily();
+  };
+  if (cached) show(cached.verses);
+  /* Fetch if any selected language is missing from what we have. */
+  var missing = !dailyVerse || selectedLangs().some(function (l) { return !dailyVerse[l]; });
+  if (!missing) { renderDaily(); return; }
+  loadChapter(ref[0], ref[1]).then(function (data) {
+    writeChapterCache(ref[0], ref[1], { verses: data.verses, headings: data.headings });
+    /* merge fetched langs into cached verse texts */
+    var merged = readChapterCache(ref[0], ref[1]);
+    show(merged ? merged.verses : data.verses);
+  }).catch(function () {
+    if (!dailyVerse) $('dailyEn').textContent = 'Tap Open in Bible to read today’s verse.';
+  });
+}
 function dayOfYear() {
   var now = new Date();
   var start = new Date(now.getFullYear(), 0, 0);
@@ -1341,22 +1484,9 @@ function dayOfYear() {
 }
 function setupHome() {
   var ref = DAILY_VERSES[dayOfYear() % DAILY_VERSES.length];
-  $('dailyRef').textContent = refLabel(ref[0], ref[1], ref[2]);
-  var cached = readChapterCache(ref[0], ref[1]);
-  var show = function (verses) {
-    var v = verses.filter(function (x) { return x.n === ref[2]; })[0];
-    if (!v) return;
-    dailyVerse = { bookId: ref[0], chapter: ref[1], verse: ref[2], en: v.en, kn: v.kn };
-    $('dailyEn').textContent = v.en || '';
-    $('dailyKn').textContent = v.kn || '';
-  };
-  if (cached) show(cached.verses);
-  loadChapter(ref[0], ref[1]).then(function (data) {
-    writeChapterCache(ref[0], ref[1], { verses: data.verses, headings: data.headings });
-    show(data.verses);
-  }).catch(function () {
-    if (!dailyVerse) $('dailyEn').textContent = 'Tap Open in Bible to read today’s verse.';
-  });
+  dailyRefParts = ref;
+  renderDaily();
+  refreshDaily();
   $('dailyOpen').addEventListener('click', function () { openRef(ref[0], ref[1], ref[2]); });
   $('dailyRead').addEventListener('click', function () {
     if (!dailyVerse) { openRef(ref[0], ref[1], ref[2]); return; }
@@ -1364,8 +1494,12 @@ function setupHome() {
   });
   function dailyText() {
     if (!dailyVerse) return refLabel(ref[0], ref[1], ref[2]);
-    return '📖 ' + refLabel(ref[0], ref[1], ref[2]) + '\n' + dailyVerse.en + '\n' +
-      dailyVerse.kn + '\n— Calvary AG Church, Hoskote';
+    var lines = ['📖 ' + refLabel(ref[0], ref[1], ref[2])];
+    selectedLangs().forEach(function (lang) {
+      if (dailyVerse[lang]) lines.push(dailyVerse[lang]);
+    });
+    lines.push('— Calvary AG Church, Hoskote');
+    return lines.join('\n');
   }
   $('dailyCopy').addEventListener('click', function () {
     copyText(dailyText()).then(function () { toast('Daily verse copied ✓'); });
@@ -1643,13 +1777,19 @@ function renderSaved() {
   items.forEach(function (x) {
     var card = document.createElement('div');
     card.className = 'saved-card';
-    card.innerHTML = '<h4></h4><p class="saved-en"></p><p class="saved-kn" lang="kn"></p>' +
+    card.innerHTML = '<h4></h4><div class="saved-texts"></div>' +
       (x.note ? '<p class="verse-note"></p>' : '') +
       '<div class="saved-actions"><button type="button" class="saved-open">Open · ತೆರೆಯಿರಿ</button>' +
       '<button type="button" class="saved-del">Delete · ಅಳಿಸಿ</button></div>';
     card.querySelector('h4').textContent = refLabel(x.bookId, x.chapter, x.verse);
-    card.querySelector('.saved-en').textContent = x.en || '';
-    card.querySelector('.saved-kn').textContent = x.kn || '';
+    var savedTexts = card.querySelector('.saved-texts');
+    var shown = selectedLangs().filter(function (l) { return x[l]; });
+    if (!shown.length) shown = ['en', 'kn'].filter(function (l) { return x[l]; });
+    shown.forEach(function (l) {
+      var para = document.createElement('p');
+      para.className = 'saved-' + l; para.lang = l; para.textContent = x[l];
+      savedTexts.appendChild(para);
+    });
     if (x.note) card.querySelector('.verse-note').textContent = '📝 ' + x.note;
     card.querySelector('.saved-open').addEventListener('click', function () {
       openRef(x.bookId, x.chapter, x.verse);
@@ -1697,9 +1837,7 @@ function setupReaderChrome() {
     toast(now.bookmark ? 'Bookmarked ✓' : 'Bookmark removed');
     renderVerses(); scrollToVerse(n);
   });
-  var controls = document.querySelector('.controls-row');
   var readRow = document.querySelector('.read-row');
-  if (controls) $('settingsLang').appendChild(controls);
   if (readRow) $('settingsRead').appendChild(readRow);
   var fontBox = document.querySelector('.text-size');
   if (fontBox) $('settingsFont').appendChild(fontBox);
@@ -1720,10 +1858,24 @@ function setupReaderChrome() {
 /* ---------- init ---------- */
 
 function applyLang() {
+  state.lang = normalizeLangMode(state.lang);
   document.body.setAttribute('data-lang', state.lang);
-  document.querySelectorAll('.seg-btn').forEach(function (btn) {
-    btn.classList.toggle('is-active', btn.getAttribute('data-lang') === state.lang);
+  document.querySelectorAll('.lang-select').forEach(function (sel) {
+    sel.value = state.lang;
   });
+  updateHeader();
+}
+function onLangChange(mode) {
+  state.lang = normalizeLangMode(mode);
+  applyLang(); savePrefs();
+  renderDaily(); refreshDaily();
+  /* Reload chapter only if a newly selected language is not loaded yet. */
+  var missing = state.verses.length && selectedLangs().some(function (l) {
+    return !state.verses.some(function (v) { return v[l]; });
+  });
+  if (missing) openChapter(state.bookId, state.chapter, state.verse);
+  else if (state.verses.length) { renderVerses(); if (state.verse) scrollToVerse(state.verse); }
+  if (currentView === 'more') renderSaved();
 }
 
 function applyFont() {
@@ -1737,7 +1889,7 @@ function init() {
     state.bookId = prefs.bookId;
     state.chapter = Math.min(Math.max(1, prefs.chapter || 1), BOOK_BY_ID[prefs.bookId].chapters);
     state.verse = prefs.verse || null;
-    if (['both', 'en', 'kn'].indexOf(prefs.lang) !== -1) state.lang = prefs.lang;
+    state.lang = normalizeLangMode(prefs.lang);
     state.fontStep = Math.max(-2, Math.min(4, prefs.fontStep || 0));
   }
   applyLang();
@@ -1760,11 +1912,8 @@ function init() {
     scrollToVerse(n);
   });
 
-  document.querySelectorAll('.seg-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      state.lang = btn.getAttribute('data-lang');
-      applyLang(); savePrefs();
-    });
+  document.querySelectorAll('.lang-select').forEach(function (sel) {
+    sel.addEventListener('change', function () { onLangChange(sel.value); });
   });
   $('fontDown').addEventListener('click', function () {
     state.fontStep = Math.max(-2, state.fontStep - 1); applyFont(); savePrefs();
@@ -1818,5 +1967,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, extractChapter: extractChapter, loadChapter: loadChapter };
 }

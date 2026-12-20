@@ -83,9 +83,9 @@ main{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-i
   width:100%;padding:0;outline:none;
 }
 .controls-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
-.segmented{display:flex;background:var(--cream);border:1px solid var(--border);border-radius:999px;padding:3px}
-.seg-btn{border:0;background:transparent;border-radius:999px;padding:7px 14px;font-weight:600;color:var(--muted)}
-.seg-btn.is-active{background:var(--maroon);color:#fff}
+.lang-picker{display:flex;flex-direction:column;gap:2px;flex:1;min-width:200px}
+.lang-select{border:1px solid var(--border);background:var(--cream);border-radius:999px;padding:9px 14px;font:inherit;font-weight:700;color:var(--maroon-dark);max-width:100%}
+.settings-body .lang-select{width:100%}
 .text-size{display:flex;gap:6px}
 .text-size button{
   border:1px solid var(--border);background:var(--cream);border-radius:10px;
@@ -135,11 +135,10 @@ main{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-i
   background:var(--maroon);color:#fff;font-size:.82rem;font-weight:800;
 }
 .verse.is-selected .verse-num{background:var(--gold);color:#2b1c05}
-.verse-en{margin:0}
-.verse-kn{margin:6px 0 0;color:#4a3826}
-body[data-lang="en"] .verse-kn{display:none}
-body[data-lang="kn"] .verse-en{display:none}
-body[data-lang="kn"] .verse-kn{margin-top:0}
+.verse-text{margin:6px 0 0}
+.verse-text:first-of-type{margin-top:0}
+.verse-kn,.verse-te,.verse-ta{color:#4a3826}
+.verse-lang-label{display:inline-block;margin-right:8px;padding:1px 8px;border:1px solid var(--border);border-radius:999px;background:var(--cream);color:var(--maroon);font-size:.72rem;font-weight:800;vertical-align:middle}
 .verse-copy-hint{
   position:absolute;right:10px;top:10px;font-size:.75rem;color:var(--muted);
   background:var(--cream);border:1px solid var(--border);border-radius:999px;padding:2px 8px;
@@ -286,7 +285,7 @@ body:not([data-view="bible"]) .bible-only{display:none!important}
 .daily-kicker{margin:0;color:var(--gold-soft);font-weight:800;letter-spacing:.04em}
 .daily-ref{margin:12px 0 6px;font-family:Georgia,"Noto Serif Kannada",serif;font-size:1.25rem;color:#f2d98c;font-weight:700}
 .daily-text{margin:6px 0;line-height:1.65;font-size:1.12rem}
-.daily-kn{color:#f7ead0}
+.daily-kn,.daily-te,.daily-ta{color:#f7ead0}
 .card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .card-actions button{border:1px solid rgba(232,213,168,.65);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:9px 13px;font-weight:700}
 .home-card .card-actions button{background:var(--cream);color:var(--maroon);border-color:var(--border)}

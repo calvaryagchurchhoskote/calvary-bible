@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Calvary Bible — Calvary AG Church, Hoskote</title>
-<meta name="description" content="Bible in English + Kannada. Select book, chapter and verse, or search by voice. Calvary AG Church, Hoskote.">
+<meta name="description" content="Bible in English, Kannada, Telugu and Tamil. Select book, chapter and verse, or search by voice. Calvary AG Church, Hoskote.">
 <meta name="theme-color" content="#5b1a24">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -50,7 +50,7 @@
     </div>
     <div class="splash-bottom">
       <p class="splash-title">CALVARY BIBLE</p>
-      <p class="splash-lang">English + <span lang="kn">ಕನ್ನಡ</span></p>
+      <p class="splash-lang">English + <span lang="kn">ಕನ್ನಡ</span> + <span lang="te">తెలుగు</span> + <span lang="ta">தமிழ்</span></p>
       <p class="splash-church">Calvary AG Church, Hoskote<br><span lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</span></p>
       <p class="splash-tap">Tap to open · <span lang="kn">ತೆರೆಯಲು ಒತ್ತಿ</span></p>
     </div>
@@ -63,7 +63,7 @@
       <p class="brand-church">✝ Calvary AG Church, Hoskote</p>
       <p class="brand-church-kn" lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</p>
       <h1>Calvary Bible <span lang="kn">· ಬೈಬಲ್</span></h1>
-      <p class="brand-sub">English + ಕನ್ನಡ</p>
+      <p class="brand-sub">English + ಕನ್ನಡ + తెలుగు + தமிழ்</p>
     </div>
     <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
   </div>
@@ -72,7 +72,7 @@
     <label class="sr-only" for="searchInput">Search book, chapter and verse</label>
     <span class="search-field">
       <input id="searchInput" type="search" inputmode="search" autocomplete="off"
-             placeholder="Search: Luke 19:10 · Luka 19/10 · ಲೂಕ 19:10">
+             placeholder="Search: Luke 19:10 · ಲೂಕ 19:10 · లూకా 19:10 · லூக்கா 19:10">
       <button id="clearSearchBtn" class="clear-search-btn" type="button" hidden
               aria-label="Clear search / ಹುಡುಕಾಟ ಅಳಿಸಿ" title="Clear search / ಹುಡುಕಾಟ ಅಳಿಸಿ">×</button>
     </span>
@@ -92,6 +92,8 @@
       <p id="dailyRef" class="daily-ref">Loading…</p>
       <p id="dailyEn" class="daily-text"></p>
       <p id="dailyKn" class="daily-text daily-kn" lang="kn"></p>
+      <p id="dailyTe" class="daily-text daily-te" lang="te" hidden></p>
+      <p id="dailyTa" class="daily-text daily-ta" lang="ta" hidden></p>
       <div class="card-actions">
         <button id="dailyOpen" type="button">Open in Bible · <span lang="kn">ಬೈಬಲ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ</span></button>
         <button id="dailyRead" type="button">🔊 Read · <span lang="kn">ಓದಿ</span></button>
@@ -172,11 +174,19 @@
     </div>
 
     <div class="controls-row">
-      <div class="segmented" role="group" aria-label="Language">
-        <button type="button" data-lang="both" class="seg-btn is-active">Both</button>
-        <button type="button" data-lang="en" class="seg-btn">English</button>
-        <button type="button" data-lang="kn" class="seg-btn" lang="kn">ಕನ್ನಡ</button>
-      </div>
+      <label class="lang-picker">
+        <span class="picker-label">Language · ಭಾಷೆ</span>
+        <select id="langSelectReader" class="lang-select" aria-label="Language">
+        <option value="en-kn">English + ಕನ್ನಡ Kannada</option>
+        <option value="en-te">English + తెలుగు Telugu</option>
+        <option value="en-ta">English + தமிழ் Tamil</option>
+        <option value="all">All 4 languages</option>
+        <option value="en">English only</option>
+        <option value="kn">ಕನ್ನಡ Kannada only</option>
+        <option value="te">తెలుగు Telugu only</option>
+        <option value="ta">தமிழ் Tamil only</option>
+        </select>
+      </label>
       <div class="text-size" role="group" aria-label="Text size">
         <button id="fontDown" type="button" aria-label="Smaller text">A−</button>
         <button id="fontUp" type="button" aria-label="Bigger text">A+</button>
@@ -270,8 +280,10 @@
     <p>✝ Calvary AG Church, Hoskote · <span lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</span></p>
     <p class="attribution">
       English: World English Bible (WEB), public domain.
-      Kannada: Indian Revised Version (IRV) 2019, © Bridge Connectivity Solutions,
-      used via the Free Use Bible API (bible.helloao.org / eBible.org).
+      Kannada: Indian Revised Version (IRV) 2019, Telugu: Indian Revised
+      Version (IRV) 2019, Tamil: Indian Revised Version (IRV),
+      © Bridge Connectivity Solutions, used via the Free Use Bible API
+      (bible.helloao.org / eBible.org).
       Tap any verse to copy it for WhatsApp.
     </p>
     <p><a class="admin-link" href="admin.html">Admin</a></p>
@@ -289,7 +301,7 @@
       <button type="button" data-index-tab="chapters">Chapters<br><small lang="kn">ಅಧ್ಯಾಯಗಳು</small></button>
       <button type="button" data-index-tab="verses">Verses<br><small lang="kn">ವಚನಗಳು</small></button>
     </div>
-    <input id="bookSearch" type="search" autocomplete="off" placeholder="Search book… e.g. John, ಯೋಹಾನ, Luka">
+    <input id="bookSearch" type="search" autocomplete="off" placeholder="Search book… e.g. John, ಯೋಹಾನ, యోహాను, யோவான்">
     <div id="pickerBody" class="sheet-body"></div>
     <div class="testament-toggle" role="group" aria-label="Testament">
       <button type="button" data-testament="OT">Old Testament<br><small lang="kn">ಹಳೆಯ ಒಡಂಬಡಿಕೆ</small></button>
@@ -310,7 +322,19 @@
     <div class="sheet-head"><h2 id="settingsTitle">Settings · <span lang="kn">ಸೆಟ್ಟಿಂಗ್‌ಗಳು</span></h2>
     <button id="settingsClose" class="sheet-close" type="button" aria-label="Close settings">✕</button></div>
     <div class="settings-body">
-      <p><strong>Language · <span lang="kn">ಭಾಷೆ</span></strong></p><div id="settingsLang"></div>
+      <p><strong>Language · <span lang="kn">ಭಾಷೆ</span></strong></p>
+      <div id="settingsLang">
+        <select id="langSelectSettings" class="lang-select" aria-label="Language">
+        <option value="en-kn">English + ಕನ್ನಡ Kannada</option>
+        <option value="en-te">English + తెలుగు Telugu</option>
+        <option value="en-ta">English + தமிழ் Tamil</option>
+        <option value="all">All 4 languages</option>
+        <option value="en">English only</option>
+        <option value="kn">ಕನ್ನಡ Kannada only</option>
+        <option value="te">తెలుగు Telugu only</option>
+        <option value="ta">தமிழ் Tamil only</option>
+        </select>
+      </div>
       <p><strong>Text size · <span lang="kn">ಅಕ್ಷರ ಗಾತ್ರ</span></strong></p><div id="settingsFont"></div>
       <p><strong>Read aloud · <span lang="kn">ಓದಿ ಕೇಳಿ</span></strong></p><div id="settingsRead"></div>
     </div>
