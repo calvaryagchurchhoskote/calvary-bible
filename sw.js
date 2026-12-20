@@ -4,7 +4,7 @@
    Scripture API (bible.helloao.org): cache-first, then network —
    chapter JSON is immutable, so opened chapters work offline. */
 
-var SHELL_CACHE = 'calvary-bible-shell-v3';
+var SHELL_CACHE = 'calvary-bible-shell-v4';
 var API_CACHE = 'calvary-bible-scripture-v1';
 var SHELL_FILES = [
   './',
@@ -53,6 +53,15 @@ self.addEventListener('fetch', function (event) {
         });
       })
     );
+    return;
+  }
+
+  if (url.origin === self.location.origin &&
+      /\/admin(\.html|\.js|\.css)?$/.test(url.pathname)) {
+    /* Admin panel: network-first, never serve stale cached admin/data UI. */
+    event.respondWith(fetch(event.request).catch(function () {
+      return caches.match(event.request, { ignoreSearch: true });
+    }));
     return;
   }
 

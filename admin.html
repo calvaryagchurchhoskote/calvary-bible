@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin — Calvary Bible · Calvary AG Church, Hoskote</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#5b1a24">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <img class="brand-icon" src="icons/icon-192.png" alt="" width="48" height="48">
+    <div class="brand-text">
+      <p class="brand-church">✝ Calvary AG Church, Hoskote</p>
+      <h1>Admin Panel</h1>
+      <p class="brand-sub">Registered believers · ನೋಂದಾಯಿತ ವಿಶ್ವಾಸಿಗಳು</p>
+    </div>
+  </div>
+</header>
+<main class="admin-main">
+  <section id="loginCard" class="admin-card">
+    <h2>Admin login</h2>
+    <p id="adminSoon" class="register-soon" hidden>Registration backend not configured yet. Paste Apps Script URL in admin.js / app.js.</p>
+    <form id="adminLoginForm">
+      <label>Admin password
+        <input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter admin password">
+      </label>
+      <p id="adminStatus" class="register-status" role="status" aria-live="polite"></p>
+      <button id="adminLoginBtn" class="reg-btn primary" type="submit">Login &amp; View Believers</button>
+    </form>
+    <p><a href="index.html">← Back to Calvary Bible</a></p>
+  </section>
+
+  <section id="panelCard" class="admin-card" hidden>
+    <div class="panel-head">
+      <h2>Believers <span id="believerCount" class="count-badge"></span></h2>
+      <div class="panel-actions">
+        <button id="refreshBtn" class="reg-btn secondary" type="button">Refresh</button>
+        <button id="csvBtn" class="reg-btn secondary" type="button">Download CSV</button>
+        <button id="logoutBtn" class="reg-btn primary" type="button">Logout</button>
+      </div>
+    </div>
+    <input id="adminSearch" type="search" placeholder="Search name, mobile, email, place…" aria-label="Search believers">
+    <p id="panelStatus" class="register-status" role="status" aria-live="polite"></p>
+    <div id="believerList" class="believer-list"></div>
+  </section>
+</main>
+<script src="admin.js"></script>
+</body>
+</html>

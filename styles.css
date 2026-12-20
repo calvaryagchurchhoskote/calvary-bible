@@ -213,3 +213,27 @@ body[data-lang="kn"] .verse-kn{margin-top:0}
   .install-btn{padding:9px 11px;font-size:.9rem}
   .chapter-nav button{padding:8px 10px;font-size:.9rem}
 }
+
+/* believer registration */
+.register-card{max-width:760px;margin:22px auto 0;background:var(--paper);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.register-toggle{width:100%;border:0;background:linear-gradient(160deg,var(--maroon),var(--maroon-dark));color:#fff;padding:16px;font-weight:800;font-size:1.02rem}
+.register-form{padding:16px;display:flex;flex-direction:column;gap:12px}
+.register-form[hidden]{display:none}
+.register-form label{display:flex;flex-direction:column;gap:6px;font-weight:700;color:var(--maroon-dark);font-size:.95rem}
+.register-form input,.register-form textarea,.register-form select{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;font-weight:400;background:#fff;color:var(--ink);outline:none;width:100%}
+.register-form input:focus,.register-form textarea:focus,.register-form select:focus{box-shadow:0 0 0 3px var(--gold-soft);border-color:var(--gold)}
+.register-intro{margin:0;color:var(--muted);line-height:1.5}
+.register-soon{margin:0;background:var(--selected);border-radius:12px;padding:12px;font-weight:700;color:var(--maroon)}
+.reg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.otp-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.otp-timer{color:var(--muted);font-size:.9rem}
+.reg-btn{border:0;border-radius:999px;padding:13px 20px;font-weight:800}
+.reg-btn.primary{background:var(--maroon);color:#fff}
+.reg-btn.secondary{background:var(--gold);color:#2b1c05;align-self:flex-start}
+.register-status{margin:0;line-height:1.5;font-weight:600}
+.register-status.is-error{color:#b00020}
+.register-status.is-ok{color:#1b6b2a}
+.verified-note{margin:0;color:#1b6b2a;font-weight:800}
+.register-privacy{margin:0;color:var(--muted);font-size:.85rem;line-height:1.5}
+.admin-link{color:var(--muted);text-decoration:none;font-size:.85rem}
+@media (max-width:520px){.reg-grid{grid-template-columns:1fr}}

@@ -1,0 +1,19 @@
+.admin-main{max-width:900px;margin:0 auto;padding:16px}
+.admin-card{background:var(--paper);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:18px;margin-bottom:18px}
+.admin-card h2{margin:0 0 12px;color:var(--maroon-dark);font-family:Georgia,serif}
+.admin-card label{display:flex;flex-direction:column;gap:6px;font-weight:700;color:var(--maroon-dark);margin-bottom:12px}
+.admin-card input[type=password],#adminSearch{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink);outline:none;width:100%}
+.admin-card input:focus{box-shadow:0 0 0 3px var(--gold-soft);border-color:var(--gold)}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel-actions{display:flex;gap:8px;flex-wrap:wrap}
+.count-badge{background:var(--selected);color:var(--maroon);border-radius:999px;padding:2px 10px;font-size:.95rem}
+#adminSearch{margin:6px 0 14px}
+.believer-list{display:flex;flex-direction:column;gap:12px}
+.believer{border:1px solid var(--border);border-radius:14px;padding:14px;background:#fff}
+.believer h3{margin:0 0 4px;color:var(--maroon-dark)}
+.believer .meta{color:var(--muted);font-size:.88rem;margin:0 0 8px}
+.believer p{margin:5px 0;line-height:1.5;overflow-wrap:anywhere}
+.believer .label{font-weight:700;color:var(--maroon)}
+.believer .contact-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.believer .contact-actions a{background:var(--gold);color:#2b1c05;text-decoration:none;font-weight:800;border-radius:999px;padding:9px 14px}
+.empty-note{text-align:center;color:var(--muted);padding:24px}

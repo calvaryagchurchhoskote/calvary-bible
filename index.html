@@ -100,6 +100,54 @@
     <button id="nextBtn2" type="button">Next chapter ›</button>
   </nav>
 
+
+  <section class="register-card" aria-label="Believer registration">
+    <button id="registerToggle" class="register-toggle" type="button" aria-expanded="false">
+      ✝ Register as Believer · <span lang="kn">ವಿಶ್ವಾಸಿಯಾಗಿ ನೋಂದಾಯಿಸಿ</span>
+    </button>
+    <form id="registerForm" class="register-form" hidden novalidate>
+      <p class="register-intro">Join Calvary AG Church, Hoskote family. <span lang="kn">ನಮ್ಮ ಚರ್ಚ್ ಕುಟುಂಬವನ್ನು ಸೇರಿ.</span></p>
+      <p id="registerSoon" class="register-soon" hidden>Registration opening soon · <span lang="kn">ನೋಂದಣಿ ಶೀಘ್ರದಲ್ಲೇ ಆರಂಭವಾಗುತ್ತದೆ</span></p>
+      <label>Full name * · <span lang="kn">ಪೂರ್ಣ ಹೆಸರು</span>
+        <input id="regName" type="text" autocomplete="name" maxlength="100" required placeholder="Your name"></label>
+      <label>Mobile / WhatsApp * · <span lang="kn">ಮೊಬೈಲ್ ಸಂಖ್ಯೆ</span>
+        <input id="regMobile" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" required placeholder="98765 43210"></label>
+      <label>Email ID * · <span lang="kn">ಇಮೇಲ್</span>
+        <input id="regEmail" type="email" inputmode="email" autocomplete="email" maxlength="120" required placeholder="you@example.com"></label>
+      <div class="otp-row">
+        <button id="sendOtpBtn" class="reg-btn secondary" type="button">Send OTP · <span lang="kn">OTP ಕಳುಹಿಸಿ</span></button>
+        <span id="otpTimer" class="otp-timer" aria-live="polite"></span>
+      </div>
+      <div id="otpBlock" hidden>
+        <label>Email OTP * · <span lang="kn">ಇಮೇಲ್ OTP</span>
+          <input id="regOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></label>
+        <button id="verifyOtpBtn" class="reg-btn secondary" type="button">Verify OTP · <span lang="kn">OTP ಪರಿಶೀಲಿಸಿ</span></button>
+      </div>
+      <p id="emailVerifiedNote" class="verified-note" hidden>✓ Email verified · <span lang="kn">ಇಮೇಲ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ</span></p>
+      <label>Address · <span lang="kn">ವಿಳಾಸ</span>
+        <textarea id="regAddress" rows="2" maxlength="300" autocomplete="street-address" placeholder="House, street, place, PIN"></textarea></label>
+      <div class="reg-grid">
+        <label>Age · <span lang="kn">ವಯಸ್ಸು</span>
+          <input id="regAge" type="number" inputmode="numeric" min="1" max="120" placeholder="Age"></label>
+        <label>Baptism taken? · <span lang="kn">ಬ್ಯಾಪ್ಟಿಸಂ</span>
+          <select id="regBaptism"><option value="">Select</option><option value="Yes">Yes · ಹೌದು</option><option value="No">No · ಇಲ್ಲ</option></select></label>
+      </div>
+      <label id="baptismDateWrap" hidden>Baptism date / year · <span lang="kn">ಬ್ಯಾಪ್ಟಿಸಂ ದಿನಾಂಕ / ವರ್ಷ</span>
+        <input id="regBaptismDate" type="text" maxlength="30" placeholder="e.g. 2024 or 12-04-2024"></label>
+      <div class="reg-grid">
+        <label>Family members (number) · <span lang="kn">ಕುಟುಂಬ ಸದಸ್ಯರು</span>
+          <input id="regFamilyCount" type="number" inputmode="numeric" min="1" max="30" placeholder="e.g. 4"></label>
+      </div>
+      <label>Family member names · <span lang="kn">ಕುಟುಂಬ ಸದಸ್ಯರ ಹೆಸರುಗಳು</span>
+        <textarea id="regFamilyNames" rows="2" maxlength="500" placeholder="Names (optional)"></textarea></label>
+      <label>Prayer request · <span lang="kn">ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span>
+        <textarea id="regPrayer" rows="3" maxlength="1000" placeholder="How can we pray for you?"></textarea></label>
+      <p id="registerStatus" class="register-status" role="status" aria-live="polite"></p>
+      <button id="registerSubmit" class="reg-btn primary" type="submit" disabled>Submit Registration · <span lang="kn">ನೋಂದಾಯಿಸಿ</span></button>
+      <p class="register-privacy">Your details are saved only for church follow-up and prayer. · <span lang="kn">ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಚರ್ಚ್ ಸಂಪರ್ಕ ಮತ್ತು ಪ್ರಾರ್ಥನೆಗಾಗಿ ಮಾತ್ರ ಬಳಸಲಾಗುತ್ತದೆ.</span></p>
+    </form>
+  </section>
+
   <details class="install-help">
     <summary>📱 Install / Add to Home Screen</summary>
     <div class="install-help-body">
@@ -117,6 +165,7 @@
       used via the Free Use Bible API (bible.helloao.org / eBible.org).
       Tap any verse to copy it for WhatsApp.
     </p>
+    <p><a class="admin-link" href="admin.html">Admin</a></p>
   </footer>
 </main>
 

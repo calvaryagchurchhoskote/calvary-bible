@@ -5,6 +5,13 @@
    and kan_irv (Kannada Indian Revised Version 2019). */
 
 var API_BASE = 'https://bible.helloao.org/api';
+
+/* Believer registration API (Google Apps Script web app).
+   After deploying backend/Code.gs, paste the Web app URL between the quotes.
+   Example: var REGISTER_API_URL = 'https://script.google.com/macros/s/XXXX/exec';
+   Leave empty until deployed: app then shows "Registration opening soon". */
+var REGISTER_API_URL = 'https://script.google.com/macros/s/AKfycbxl5gXd2sZ4FlDCZU6xlXcBd-jeD15ZXbgD6sauWXw0dfSIR3em-1hlafC5v8zRdd8NdA/exec';
+
 var TRANSLATIONS = { en: 'ENGWEBP', kn: 'kan_irv' };
 
 /* id, English, Kannada, chapters, testament, aliases (transliterations/abbrev) */
@@ -881,6 +888,159 @@ function setupInstall() {
   });
 }
 
+
+/* ---------- believer registration + email OTP ---------- */
+
+var regState = { token: null, verifiedEmail: '', resendUntil: 0, timer: null, busy: false };
+
+function regStatus(msg, isError) {
+  var el = $('registerStatus');
+  el.textContent = msg || '';
+  el.classList.toggle('is-error', !!isError);
+  el.classList.toggle('is-ok', !!msg && !isError);
+}
+function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim()); }
+function normMobile(v) {
+  var d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2);
+  if (d.length === 11 && d.charAt(0) === '0') d = d.slice(1);
+  return d;
+}
+function validMobile(v) { return /^[6-9]\d{9}$/.test(normMobile(v)); }
+
+function registerApi(payload) {
+  return fetch(REGISTER_API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  }).then(function (res) { return res.json(); });
+}
+
+function setRegBusy(busy) {
+  regState.busy = busy;
+  ['sendOtpBtn','verifyOtpBtn','registerSubmit'].forEach(function (id) {
+    var el = $(id); if (el) el.disabled = busy || (id === 'registerSubmit' && !regState.token);
+  });
+  if (!busy) updateResendTimer();
+}
+function updateResendTimer() {
+  var btn = $('sendOtpBtn'), note = $('otpTimer');
+  var left = Math.ceil((regState.resendUntil - Date.now()) / 1000);
+  if (left > 0) {
+    btn.disabled = true;
+    note.textContent = 'Resend OTP in ' + left + 's';
+    clearTimeout(regState.timer);
+    regState.timer = setTimeout(updateResendTimer, 500);
+  } else {
+    btn.disabled = regState.busy || !REGISTER_API_URL;
+    btn.innerHTML = 'Send OTP · <span lang="kn">OTP ಕಳುಹಿಸಿ</span>';
+    note.textContent = '';
+  }
+}
+function resetEmailVerification() {
+  regState.token = null; regState.verifiedEmail = '';
+  $('emailVerifiedNote').hidden = true;
+  $('registerSubmit').disabled = true;
+}
+
+function setupRegister() {
+  var toggle = $('registerToggle'), form = $('registerForm');
+  if (!toggle || !form) return;
+  toggle.addEventListener('click', function () {
+    var open = form.hidden;
+    form.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  if (!REGISTER_API_URL) {
+    $('registerSoon').hidden = false;
+    $('sendOtpBtn').disabled = true;
+    regStatus('Registration opening soon · ನೋಂದಣಿ ಶೀಘ್ರದಲ್ಲೇ ಆರಂಭವಾಗುತ್ತದೆ', false);
+  }
+  $('regBaptism').addEventListener('change', function (e) {
+    $('baptismDateWrap').hidden = e.target.value !== 'Yes';
+  });
+  $('regEmail').addEventListener('input', function () {
+    if (regState.verifiedEmail &&
+        $('regEmail').value.trim().toLowerCase() !== regState.verifiedEmail) {
+      resetEmailVerification();
+      regStatus('Email changed. Please verify OTP again. · ಇಮೇಲ್ ಬದಲಾಗಿದೆ, ಮತ್ತೆ OTP ಪರಿಶೀಲಿಸಿ.', true);
+    }
+  });
+
+  $('sendOtpBtn').addEventListener('click', function () {
+    var email = $('regEmail').value.trim().toLowerCase();
+    if (!validEmail(email)) { regStatus('Enter a correct email ID. · ಸರಿಯಾದ ಇಮೇಲ್ ನಮೂದಿಸಿ.', true); $('regEmail').focus(); return; }
+    setRegBusy(true); regStatus('Sending OTP to your email… · OTP ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…');
+    registerApi({ action: 'sendOtp', email: email }).then(function (r) {
+      setRegBusy(false);
+      if (r && r.ok) {
+        $('otpBlock').hidden = false;
+        regState.resendUntil = Date.now() + 60000; updateResendTimer();
+        regStatus('OTP sent to ' + email + '. Check inbox/spam. · ನಿಮ್ಮ ಇಮೇಲ್‌ಗೆ OTP ಕಳುಹಿಸಲಾಗಿದೆ.', false);
+        $('regOtp').focus();
+      } else {
+        regStatus((r && r.error) || 'Could not send OTP. Try again.', true);
+        if (r && r.retryAfterSeconds) { regState.resendUntil = Date.now() + r.retryAfterSeconds * 1000; updateResendTimer(); }
+      }
+    }).catch(function () { setRegBusy(false); regStatus('Network error. Check internet and try again. · ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ.', true); });
+  });
+
+  $('verifyOtpBtn').addEventListener('click', function () {
+    var email = $('regEmail').value.trim().toLowerCase();
+    var otp = $('regOtp').value.replace(/\D/g, '');
+    if (!validEmail(email)) { regStatus('Enter a correct email ID. · ಸರಿಯಾದ ಇಮೇಲ್ ನಮೂದಿಸಿ.', true); return; }
+    if (otp.length !== 6) { regStatus('Enter the 6-digit OTP. · 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.', true); $('regOtp').focus(); return; }
+    setRegBusy(true); regStatus('Verifying OTP…');
+    registerApi({ action: 'verifyOtp', email: email, otp: otp }).then(function (r) {
+      setRegBusy(false);
+      if (r && r.ok && r.verificationToken) {
+        regState.token = r.verificationToken; regState.verifiedEmail = email;
+        $('emailVerifiedNote').hidden = false;
+        $('registerSubmit').disabled = false;
+        regStatus('✓ Email verified. Now submit registration. · ಇಮೇಲ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ.', false);
+      } else {
+        resetEmailVerification();
+        regStatus((r && r.error) || 'Wrong OTP. Try again. · ತಪ್ಪು OTP.', true);
+      }
+    }).catch(function () { setRegBusy(false); regStatus('Network error. Try again.', true); });
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('regName').value.trim();
+    var mobile = normMobile($('regMobile').value);
+    var email = $('regEmail').value.trim().toLowerCase();
+    if (name.length < 2) { regStatus('Enter your full name. · ಹೆಸರು ನಮೂದಿಸಿ.', true); $('regName').focus(); return; }
+    if (!validMobile(mobile)) { regStatus('Enter correct 10-digit mobile number. · ಸರಿಯಾದ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.', true); $('regMobile').focus(); return; }
+    if (!validEmail(email)) { regStatus('Enter a correct email ID.', true); return; }
+    if (!regState.token || email !== regState.verifiedEmail) {
+      regStatus('Please verify email OTP first. · ಮೊದಲು ಇಮೇಲ್ OTP ಪರಿಶೀಲಿಸಿ.', true); return;
+    }
+    var age = $('regAge').value ? Number($('regAge').value) : '';
+    if (age !== '' && (age < 1 || age > 120)) { regStatus('Enter correct age.', true); return; }
+    var fam = $('regFamilyCount').value ? Number($('regFamilyCount').value) : '';
+    if (fam !== '' && (fam < 1 || fam > 30)) { regStatus('Enter correct family members number.', true); return; }
+    setRegBusy(true); regStatus('Submitting registration… · ನೋಂದಾಯಿಸಲಾಗುತ್ತಿದೆ…');
+    registerApi({
+      action: 'register', name: name, mobile: mobile, email: email,
+      address: $('regAddress').value.trim(), age: age,
+      baptism: $('regBaptism').value, baptismDate: $('regBaptismDate').value.trim(),
+      familyCount: fam, familyNames: $('regFamilyNames').value.trim(),
+      prayer: $('regPrayer').value.trim(), verificationToken: regState.token
+    }).then(function (r) {
+      setRegBusy(false);
+      if (r && r.ok) {
+        form.reset(); resetEmailVerification(); $('otpBlock').hidden = true; $('baptismDateWrap').hidden = true;
+        regStatus('✓ Registration successful. God bless you! · ನೋಂದಣಿ ಯಶಸ್ವಿಯಾಗಿದೆ. ದೇವರು ಆಶೀರ್ವದಿಸಲಿ!', false);
+        toast('Registration successful ✓');
+      } else {
+        regStatus((r && r.error) || 'Registration failed. Try again.', true);
+      }
+    }).catch(function () { setRegBusy(false); regStatus('Network error. Try again.', true); });
+  });
+}
+
 /* ---------- init ---------- */
 
 function applyLang() {
@@ -953,6 +1113,7 @@ function init() {
   setupSearchClear();
 
   setupVoice();
+  setupRegister();
   setupReadAloud();
   setupInstall();
   openChapter(state.bookId, state.chapter, state.verse);
@@ -974,5 +1135,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile };
 }
