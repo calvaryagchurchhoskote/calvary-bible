@@ -20,26 +20,33 @@
   <div class="splash-frame">
     <span class="splash-corner tl" aria-hidden="true"></span><span class="splash-corner tr" aria-hidden="true"></span>
     <span class="splash-corner bl" aria-hidden="true"></span><span class="splash-corner br" aria-hidden="true"></span>
-    <svg class="splash-dove" viewBox="0 0 240 190" role="img" aria-label="Golden dove with olive branch">
-      <defs><linearGradient id="doveGold" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#f2d98c"/><stop offset=".55" stop-color="#c9a24b"/><stop offset="1" stop-color="#9a7422"/>
-      </linearGradient></defs>
-      <g fill="none" stroke="url(#doveGold)" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M58 142 C82 128 104 108 116 82 C124 64 124 46 116 28 C132 44 140 62 139 82 C138 108 120 132 92 148 C78 156 64 154 58 142 Z" fill="url(#doveGold)" stroke="none" opacity=".96"/>
-        <path d="M70 136 C52 118 42 96 44 70 C58 92 72 104 90 112 C74 112 60 104 50 90 C58 112 72 126 92 134" stroke-width="6"/>
-        <path d="M92 146 C78 158 62 166 42 168 C58 156 70 146 78 132 C84 146 96 154 112 156 C104 166 92 170 78 168" stroke-width="6"/>
-        <path d="M116 84 C132 66 152 58 172 62 C160 76 144 88 126 94 C140 92 154 86 166 74 C158 94 140 106 120 108" stroke-width="6"/>
-        <path d="M128 70 C136 52 152 42 170 44 C164 58 152 68 138 72 C150 70 162 64 172 54 C170 72 156 84 140 86" stroke-width="5"/>
+    <svg class="splash-cross" viewBox="0 0 240 190" role="img" aria-label="Golden cross above an open Bible">
+      <defs>
+        <linearGradient id="crossGold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f7e7b0"/><stop offset=".5" stop-color="#c9a24b"/><stop offset="1" stop-color="#9a7422"/>
+        </linearGradient>
+        <radialGradient id="crossGlow" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#e8c96a" stop-opacity=".38"/><stop offset=".65" stop-color="#c9a24b" stop-opacity=".14"/><stop offset="1" stop-color="#c9a24b" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="bookPage" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fff8e2"/><stop offset="1" stop-color="#e8d5a8"/>
+        </linearGradient>
+      </defs>
+      <circle cx="120" cy="72" r="70" fill="url(#crossGlow)"/>
+      <circle cx="120" cy="63" r="36" fill="none" stroke="#c9a24b" stroke-width="1.6" opacity=".55"/>
+      <circle cx="120" cy="63" r="41" fill="none" stroke="#c9a24b" stroke-width=".8" opacity=".3"/>
+      <g stroke="#e8c96a" stroke-width="2" stroke-linecap="round" opacity=".65">
+        <path d="M120 2v10M62 18l6 8M178 18l-6 8M44 63h11M185 63h11"/>
       </g>
-      <circle cx="174" cy="48" r="17" fill="url(#doveGold)"/>
-      <path d="M189 44 L214 52 L190 60 C186 54 186 49 189 44 Z" fill="#e8c96a"/>
-      <circle cx="179" cy="44" r="3" fill="#111"/>
-      <g stroke="#4d9b57" stroke-width="4" fill="#57b368" stroke-linecap="round">
-        <path d="M210 54 C220 66 226 78 228 92" fill="none"/>
-        <ellipse cx="218" cy="66" rx="11" ry="5" transform="rotate(38 218 66)"/>
-        <ellipse cx="226" cy="80" rx="11" ry="5" transform="rotate(62 226 80)"/>
-        <ellipse cx="210" cy="82" rx="10" ry="5" transform="rotate(-24 210 82)"/>
-        <ellipse cx="222" cy="96" rx="10" ry="5" transform="rotate(28 222 96)"/>
+      <path d="M107 14h26l-5 34h44l-7 26h-37l5 58h-26l5-58H75l-7-26h44Z" fill="url(#crossGold)" stroke="#f2d98c" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M120 22v102M76 61h88" stroke="#fff3cf" stroke-width="2" stroke-linecap="round" opacity=".55" fill="none"/>
+      <g stroke="#9a7422" stroke-width="2" stroke-linejoin="round">
+        <path d="M120 148c-19-11-40-13-60-7v30c20-6 41-4 60 7Z" fill="url(#bookPage)"/>
+        <path d="M120 148c19-11 40-13 60-7v30c-20-6-41-4-60 7Z" fill="url(#bookPage)"/>
+        <path d="M120 148v30" fill="none"/>
+      </g>
+      <g stroke="#b99b55" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8">
+        <path d="M72 150c13-3 26-2 38 4M72 160c13-3 26-2 38 4M130 154c12-6 25-7 38-4M130 164c12-6 25-7 38-4"/>
       </g>
     </svg>
     <div class="splash-verse">
