@@ -345,6 +345,7 @@ function updateHeader() {
   $('chapterBtnText').textContent = String(state.chapter);
   $('chapterTitle').textContent = b.en + ' ' + state.chapter;
   $('chapterTitleKn').textContent = b.kn + ' ' + state.chapter;
+  if ($('readerRef')) $('readerRef').textContent = b.en + ' ' + state.chapter + (state.verse ? ':' + state.verse : '');
   document.title = b.en + ' ' + state.chapter + ' — Calvary Bible';
   var idx = BOOKS.indexOf(b);
   var atStart = idx === 0 && state.chapter === 1;
@@ -373,17 +374,24 @@ function renderVerses() {
       frag.appendChild(h);
     }
     var el = document.createElement('article');
-    el.className = 'verse' + (state.verse === v.n ? ' is-selected' : '');
+    var marks = verseMarks(state.bookId, state.chapter, v.n);
+    el.className = 'verse' + (state.verse === v.n ? ' is-selected' : '') + (marks.highlight ? ' is-highlighted' : '');
     el.id = 'verse-' + v.n;
     el.setAttribute('role', 'button');
     el.setAttribute('tabindex', '0');
-    el.title = 'Tap to copy verse';
+    el.title = 'Tap for verse actions';
     var num = document.createElement('span');
     num.className = 'verse-num'; num.textContent = v.n;
     el.appendChild(num);
     var hint = document.createElement('span');
     hint.className = 'verse-copy-hint'; hint.textContent = '⧉ copy';
     el.appendChild(hint);
+    if (marks.bookmark || marks.note) {
+      var markEl = document.createElement('span');
+      markEl.className = 'verse-marks';
+      markEl.textContent = (marks.bookmark ? '🔖' : '') + (marks.note ? '📝' : '');
+      el.appendChild(markEl);
+    }
     if (v.en) {
       var en = document.createElement('p');
       en.className = 'verse-en'; en.textContent = v.en;
@@ -394,9 +402,15 @@ function renderVerses() {
       kn.className = 'verse-kn'; kn.lang = 'kn'; kn.textContent = v.kn;
       el.appendChild(kn);
     }
-    el.addEventListener('click', function () { selectVerse(v.n, true); });
+    if (marks.note) {
+      var noteEl = document.createElement('p');
+      noteEl.className = 'verse-note'; noteEl.textContent = '📝 ' + marks.note;
+      el.appendChild(noteEl);
+    }
+    el.appendChild(verseActions(v, marks));
+    el.addEventListener('click', function () { selectVerse(v.n, false); });
     el.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVerse(v.n, true); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVerse(v.n, false); }
     });
     frag.appendChild(el);
   });
@@ -446,6 +460,7 @@ function selectVerse(n, copy) {
   var el = $('verse-' + n);
   if (el) el.classList.add('is-selected');
   $('verseSelect').value = String(n);
+  if ($('readerRef')) $('readerRef').textContent = book().en + ' ' + state.chapter + ':' + n;
   savePrefs();
   if (copy) {
     var v = state.verses.filter(function (x) { return x.n === n; })[0];
@@ -478,7 +493,7 @@ function openChapter(bookId, chapter, verse) {
   if (cached) {
     state.verses = cached.verses;
     state.headings = cached.headings || {};
-    renderVerses();
+    renderVerses(); markChapterRead(bookId, chapter);
     if (state.verse) scrollToVerse(state.verse);
   } else {
     $('verses').innerHTML = '<p class="loading">Loading… · ಲೋಡ್ ಆಗುತ್ತಿದೆ…</p>';
@@ -489,6 +504,7 @@ function openChapter(bookId, chapter, verse) {
     state.verses = data.verses;
     state.headings = data.headings;
     writeChapterCache(bookId, chapter, { verses: data.verses, headings: data.headings });
+    markChapterRead(bookId, chapter);
     renderVerses();
     if (state.verse) {
       if (data.verses.some(function (v) { return v.n === state.verse; })) {
@@ -534,27 +550,47 @@ function stepChapter(delta) {
 
 /* ---------- book / chapter picker ---------- */
 
-function openPicker(mode) {
-  $('pickerOverlay').hidden = false;
-  $('bookSearch').style.display = mode === 'book' ? '' : 'none';
-  if (mode === 'book') {
-    $('pickerTitle').textContent = 'Select book · ಪುಸ್ತಕ';
-    $('bookSearch').value = '';
-    renderBookList('');
-    setTimeout(function () { $('bookSearch').focus(); }, 60);
-  } else {
-    $('pickerTitle').textContent = book().en + ' — select chapter';
-    renderChapterGrid();
-  }
-}
+var indexState = { tab: 'books', testament: 'OT', bookId: 'GEN', chapter: 1 };
 
+function openPicker(mode) {
+  indexState.bookId = state.bookId;
+  indexState.chapter = state.chapter;
+  indexState.testament = book().testament;
+  $('pickerOverlay').hidden = false;
+  setIndexTab(mode === 'chapter' ? 'chapters' : 'books');
+}
+function openIndex(tab) {
+  indexState.bookId = state.bookId;
+  indexState.chapter = state.chapter;
+  indexState.testament = book().testament;
+  $('pickerOverlay').hidden = false;
+  setIndexTab(tab || 'books');
+}
 function closePicker() { $('pickerOverlay').hidden = true; }
+
+function setIndexTab(tab) {
+  indexState.tab = tab;
+  document.querySelectorAll('[data-index-tab]').forEach(function (btn) {
+    btn.classList.toggle('is-active', btn.getAttribute('data-index-tab') === tab);
+  });
+  document.querySelectorAll('[data-testament]').forEach(function (btn) {
+    btn.classList.toggle('is-active', btn.getAttribute('data-testament') === indexState.testament);
+  });
+  $('bookSearch').style.display = tab === 'books' ? '' : 'none';
+  var b = BOOK_BY_ID[indexState.bookId];
+  $('pickerTitle').textContent = tab === 'books' ? 'Index · ಸೂಚಿ' :
+    b.en + ' · ' + b.kn + (tab === 'verses' ? ' ' + indexState.chapter : '');
+  if (tab === 'books') renderBookList($('bookSearch').value || '');
+  else if (tab === 'chapters') renderChapterGrid();
+  else renderVerseGrid();
+}
 
 function renderBookList(query) {
   var q = normalizeText(query);
   var body = $('pickerBody');
   body.innerHTML = '';
   var matched = BOOKS.filter(function (b) {
+    if (b.testament !== indexState.testament) return false;
     if (!q) return true;
     return bookNameForms(b).some(function (f) { return f.indexOf(q) !== -1; });
   });
@@ -562,39 +598,29 @@ function renderBookList(query) {
     body.innerHTML = '<p class="no-results">No book found. Try “John” or “ಯೋಹಾನ”.</p>';
     return;
   }
-  [['OT', 'Old Testament · ಹಳೆಯ ಒಡಂಬಡಿಕೆ'], ['NT', 'New Testament · ಹೊಸ ಒಡಂಬಡಿಕೆ']]
-    .forEach(function (group) {
-      var inGroup = matched.filter(function (b) { return b.testament === group[0]; });
-      if (!inGroup.length) return;
-      var title = document.createElement('h3');
-      title.className = 'testament-title';
-      title.textContent = group[1];
-      body.appendChild(title);
-      var list = document.createElement('div');
-      list.className = 'book-list';
-      inGroup.forEach(function (b) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'book-item' + (b.id === state.bookId ? ' is-current' : '');
-        var en = document.createElement('span');
-        en.className = 'book-en'; en.textContent = b.en;
-        var kn = document.createElement('span');
-        kn.className = 'book-kn'; kn.lang = 'kn'; kn.textContent = b.kn;
-        btn.appendChild(en); btn.appendChild(kn);
-        btn.addEventListener('click', function () {
-          state.bookId = b.id;
-          $('pickerTitle').textContent = b.en + ' · ' + b.kn + ' — select chapter';
-          $('bookSearch').style.display = 'none';
-          renderChapterGrid();
-        });
-        list.appendChild(btn);
-      });
-      body.appendChild(list);
+  var list = document.createElement('div');
+  list.className = 'book-list';
+  matched.forEach(function (b) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'book-item' + (b.id === indexState.bookId ? ' is-current' : '');
+    var en = document.createElement('span');
+    en.className = 'book-en'; en.textContent = b.en;
+    var kn = document.createElement('span');
+    kn.className = 'book-kn'; kn.lang = 'kn'; kn.textContent = b.kn;
+    btn.appendChild(en); btn.appendChild(kn);
+    btn.addEventListener('click', function () {
+      indexState.bookId = b.id;
+      indexState.chapter = 1;
+      setIndexTab('chapters');
     });
+    list.appendChild(btn);
+  });
+  body.appendChild(list);
 }
 
 function renderChapterGrid() {
-  var b = book();
+  var b = BOOK_BY_ID[indexState.bookId];
   var body = $('pickerBody');
   body.innerHTML = '';
   var grid = document.createElement('div');
@@ -603,17 +629,70 @@ function renderChapterGrid() {
     (function (chapter) {
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'chapter-cell' + (chapter === state.chapter ? ' is-current' : '');
+      btn.className = 'chapter-cell' + (chapter === indexState.chapter ? ' is-current' : '');
       btn.textContent = chapter;
       btn.addEventListener('click', function () {
-        closePicker();
-        openChapter(b.id, chapter, null);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        indexState.chapter = chapter;
+        setIndexTab('verses');
       });
       grid.appendChild(btn);
     })(c);
   }
   body.appendChild(grid);
+  var openBtn = document.createElement('button');
+  openBtn.type = 'button'; openBtn.className = 'primary-wide'; openBtn.style.marginTop = '14px';
+  openBtn.textContent = 'Open chapter · ಅಧ್ಯಾಯ ತೆರೆಯಿರಿ';
+  openBtn.addEventListener('click', function () {
+    closePicker(); showView('bible');
+    openChapter(indexState.bookId, indexState.chapter, null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  body.appendChild(openBtn);
+}
+
+function renderVerseGrid() {
+  var b = BOOK_BY_ID[indexState.bookId];
+  var body = $('pickerBody');
+  body.innerHTML = '<p class="loading">Loading verses… · ವಚನಗಳು…</p>';
+  var cached = readChapterCache(b.id, indexState.chapter);
+  var draw = function (verses) {
+    if (indexState.tab !== 'verses') return;
+    body.innerHTML = '';
+    var grid = document.createElement('div');
+    grid.className = 'chapter-grid';
+    verses.forEach(function (v) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chapter-cell' +
+        (b.id === state.bookId && indexState.chapter === state.chapter && v.n === state.verse ? ' is-current' : '');
+      btn.textContent = v.n;
+      btn.addEventListener('click', function () {
+        closePicker(); showView('bible');
+        openChapter(b.id, indexState.chapter, v.n);
+      });
+      grid.appendChild(btn);
+    });
+    body.appendChild(grid);
+  };
+  if (cached) { draw(cached.verses); return; }
+  loadChapter(b.id, indexState.chapter).then(function (data) {
+    writeChapterCache(b.id, indexState.chapter, { verses: data.verses, headings: data.headings });
+    draw(data.verses);
+  }).catch(function () {
+    body.innerHTML = '<p class="no-results">Could not load verses. Check internet and try again.</p>';
+  });
+}
+
+function setupIndex() {
+  document.querySelectorAll('[data-index-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setIndexTab(btn.getAttribute('data-index-tab')); });
+  });
+  document.querySelectorAll('[data-testament]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      indexState.testament = btn.getAttribute('data-testament');
+      setIndexTab('books');
+    });
+  });
 }
 
 /* ---------- search + voice ---------- */
@@ -664,6 +743,7 @@ function doSearch(text) {
   status.textContent = 'Opening ' + b.en + ' ' + ref.chapter +
     (ref.verse ? ':' + ref.verse : '') + ' · ' + b.kn + ' ' + ref.chapter +
     (ref.verse ? ':' + ref.verse : '');
+  showView('bible');
   openChapter(ref.bookId, ref.chapter, ref.verse);
 }
 
@@ -1041,6 +1121,550 @@ function setupRegister() {
   });
 }
 
+
+/* ---------- splash, views, home, plans, more, saved verses ---------- */
+
+function setupSplash() {
+  var splash = $('splash');
+  if (!splash) return;
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var hidden = false;
+  function hide() {
+    if (hidden) return;
+    hidden = true;
+    splash.classList.add('is-hidden');
+    splash.setAttribute('aria-hidden', 'true');
+    setTimeout(function () { splash.style.display = 'none'; }, reduced ? 30 : 520);
+    document.removeEventListener('keydown', hide, true);
+  }
+  splash.addEventListener('click', hide);
+  splash.addEventListener('touchstart', hide, { passive: true });
+  document.addEventListener('keydown', hide, true);
+  setTimeout(hide, reduced ? 400 : 2600);
+  setTimeout(hide, 4000); /* fallback: never block the app */
+}
+
+var currentView = 'home';
+function showView(name) {
+  currentView = name;
+  document.body.setAttribute('data-view', name);
+  ['home', 'plan', 'more'].forEach(function (v) {
+    var el = $('view' + v.charAt(0).toUpperCase() + v.slice(1));
+    if (el) el.hidden = v !== name;
+  });
+  document.querySelectorAll('#bottomNav button').forEach(function (btn) {
+    btn.classList.toggle('is-active', btn.getAttribute('data-view') === name);
+  });
+  if (name === 'plan') renderPlans();
+  if (name === 'more') { renderProgress(); renderSaved(); }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function setupViews() {
+  document.querySelectorAll('#bottomNav button').forEach(function (btn) {
+    btn.addEventListener('click', function () { showView(btn.getAttribute('data-view')); });
+  });
+  document.querySelectorAll('[data-goto]').forEach(function (btn) {
+    btn.addEventListener('click', function () { showView(btn.getAttribute('data-goto')); });
+  });
+  var reg = $('homeRegister');
+  if (reg) reg.addEventListener('click', function () {
+    showView('bible');
+    var form = $('registerForm');
+    if (form && form.hidden) $('registerToggle').click();
+    else if (form) form.scrollIntoView({ behavior: 'smooth' });
+  });
+  showView('home');
+}
+function openRef(bookId, chapter, verse) {
+  showView('bible');
+  openChapter(bookId, chapter, verse || null);
+}
+function refLabel(bookId, chapter, verse) {
+  var b = BOOK_BY_ID[bookId];
+  return b.en + ' ' + chapter + (verse ? ':' + verse : '') + ' · ' + b.kn + ' ' + chapter + (verse ? ':' + verse : '');
+}
+
+/* saved verses: bookmarks / highlights / notes */
+function savedKey() { return 'calvaryBible.savedVerses'; }
+function loadSaved() { return lsGet(savedKey(), {}); }
+function storeSaved(obj) { lsSet(savedKey(), obj); }
+function verseKey(bookId, chapter, verse) { return bookId + '|' + chapter + '|' + verse; }
+function verseMarks(bookId, chapter, verse) {
+  var all = loadSaved();
+  return all[verseKey(bookId, chapter, verse)] || {};
+}
+function updateSaved(bookId, chapter, verse, patch, verseObj) {
+  var all = loadSaved();
+  var key = verseKey(bookId, chapter, verse);
+  var cur = all[key] || { bookId: bookId, chapter: chapter, verse: verse, en: '', kn: '' };
+  if (verseObj) { cur.en = verseObj.en || cur.en; cur.kn = verseObj.kn || cur.kn; }
+  Object.keys(patch).forEach(function (k) { cur[k] = patch[k]; });
+  cur.ts = Date.now();
+  if (!cur.bookmark && !cur.highlight && !cur.note) delete all[key];
+  else all[key] = cur;
+  storeSaved(all);
+  return all[key] || {};
+}
+function verseActions(v, marks) {
+  var bar = document.createElement('div');
+  bar.className = 'verse-actions';
+  function btn(label, on, fn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.innerHTML = label;
+    if (on) b.className = 'is-on';
+    b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
+    bar.appendChild(b);
+    return b;
+  }
+  btn('⧉ Copy · ನಕಲಿಸಿ', false, function () {
+    copyText(verseCopyText(v)).then(
+      function () { toast('Verse copied — paste it in WhatsApp ✓'); },
+      function () { toast('Could not copy.'); });
+  });
+  btn((marks.bookmark ? '🔖 Bookmarked' : '🔖 Bookmark') + ' · ಗುರುತು', !!marks.bookmark, function () {
+    var now = updateSaved(state.bookId, state.chapter, v.n, { bookmark: !marks.bookmark }, v);
+    toast(now.bookmark ? 'Bookmarked ✓' : 'Bookmark removed');
+    renderVerses(); scrollToVerse(v.n);
+  });
+  btn((marks.highlight ? '🖍 Highlighted' : '🖍 Highlight') + ' · ಹೈಲೈಟ್', !!marks.highlight, function () {
+    updateSaved(state.bookId, state.chapter, v.n, { highlight: !marks.highlight }, v);
+    renderVerses(); scrollToVerse(v.n);
+  });
+  btn('📝 Note · ಟಿಪ್ಪಣಿ', !!marks.note, function () {
+    var text = window.prompt('Note for ' + refLabel(state.bookId, state.chapter, v.n) +
+      '\nಟಿಪ್ಪಣಿ ಬರೆಯಿರಿ (empty = delete):', marks.note || '');
+    if (text === null) return;
+    updateSaved(state.bookId, state.chapter, v.n, { note: text.trim() }, v);
+    toast(text.trim() ? 'Note saved ✓' : 'Note deleted');
+    renderVerses(); scrollToVerse(v.n);
+  });
+  btn('🔊 Read · ಓದಿ', false, function () { speakItems(verseSpeechItems(v)); });
+  return bar;
+}
+
+/* study progress */
+function todayKey(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function markChapterRead(bookId, chapter) {
+  var p = lsGet('calvaryBible.progress', { chapters: {}, days: {} });
+  p.chapters[bookId + '|' + chapter] = true;
+  p.days[todayKey()] = true;
+  lsSet('calvaryBible.progress', p);
+}
+function studyStats() {
+  var p = lsGet('calvaryBible.progress', { chapters: {}, days: {} });
+  var streak = 0;
+  var d = new Date();
+  if (!p.days[todayKey(d)]) d.setDate(d.getDate() - 1);
+  while (p.days[todayKey(d)]) { streak++; d.setDate(d.getDate() - 1); }
+  return { chapters: Object.keys(p.chapters).length, days: Object.keys(p.days).length, streak: streak };
+}
+function renderProgress() {
+  var el = $('progressBox');
+  if (!el) return;
+  var s = studyStats();
+  el.innerHTML = '<div class="stat-grid">' +
+    '<div><strong>' + s.chapters + '</strong><span>Chapters read<br>ಓದಿದ ಅಧ್ಯಾಯಗಳು</span></div>' +
+    '<div><strong>' + s.streak + '</strong><span>Day streak<br>ದಿನಗಳ ಸರಣಿ</span></div>' +
+    '<div><strong>' + s.days + '</strong><span>Reading days<br>ಓದಿದ ದಿನಗಳು</span></div></div>' +
+    '<p>Keep reading daily. God bless you! · ಪ್ರತಿದಿನ ಓದುತ್ತಿರಿ. ದೇವರು ಆಶೀರ್ವದಿಸಲಿ!</p>';
+}
+
+/* home: daily verse + morning prayer */
+var DAILY_VERSES = [
+  ['PSA',118,24],['JHN',3,16],['PHP',4,13],['ISA',41,10],['JER',29,11],
+  ['PSA',23,1],['PRO',3,5],['ROM',8,28],['JOS',1,9],['PSA',46,1],
+  ['MAT',11,28],['JHN',14,27],['PSA',121,2],['LAM',3,22],['HEB',11,1],
+  ['GAL',5,22],['EPH',2,8],['PSA',19,14],['ISA',40,31],['MIC',6,8],
+  ['JHN',15,5],['ROM',15,13],['PSA',27,1],['DEU',31,8],['MAT',6,33],
+  ['PHP',4,6],['PSA',90,12],['1CO',13,4],['JAS',1,5],['PSA',37,5],['REV',21,4]
+];
+var dailyVerse = null;
+function dayOfYear() {
+  var now = new Date();
+  var start = new Date(now.getFullYear(), 0, 0);
+  return Math.floor((now - start) / 86400000);
+}
+function setupHome() {
+  var ref = DAILY_VERSES[dayOfYear() % DAILY_VERSES.length];
+  $('dailyRef').textContent = refLabel(ref[0], ref[1], ref[2]);
+  var cached = readChapterCache(ref[0], ref[1]);
+  var show = function (verses) {
+    var v = verses.filter(function (x) { return x.n === ref[2]; })[0];
+    if (!v) return;
+    dailyVerse = { bookId: ref[0], chapter: ref[1], verse: ref[2], en: v.en, kn: v.kn };
+    $('dailyEn').textContent = v.en || '';
+    $('dailyKn').textContent = v.kn || '';
+  };
+  if (cached) show(cached.verses);
+  loadChapter(ref[0], ref[1]).then(function (data) {
+    writeChapterCache(ref[0], ref[1], { verses: data.verses, headings: data.headings });
+    show(data.verses);
+  }).catch(function () {
+    if (!dailyVerse) $('dailyEn').textContent = 'Tap Open in Bible to read today’s verse.';
+  });
+  $('dailyOpen').addEventListener('click', function () { openRef(ref[0], ref[1], ref[2]); });
+  $('dailyRead').addEventListener('click', function () {
+    if (!dailyVerse) { openRef(ref[0], ref[1], ref[2]); return; }
+    speakItems(verseSpeechItems(dailyVerse));
+  });
+  function dailyText() {
+    if (!dailyVerse) return refLabel(ref[0], ref[1], ref[2]);
+    return '📖 ' + refLabel(ref[0], ref[1], ref[2]) + '\n' + dailyVerse.en + '\n' +
+      dailyVerse.kn + '\n— Calvary AG Church, Hoskote';
+  }
+  $('dailyCopy').addEventListener('click', function () {
+    copyText(dailyText()).then(function () { toast('Daily verse copied ✓'); });
+  });
+  $('dailyShare').addEventListener('click', function () {
+    if (navigator.share) {
+      navigator.share({ title: 'Calvary Bible — Verse of the Day', text: dailyText() }).catch(function () {});
+    } else {
+      copyText(dailyText()).then(function () { toast('Copied — paste to share ✓'); });
+    }
+  });
+
+  var prayerEn = 'Lord Jesus, thank You for this new day. Guide my steps, fill my heart with Your peace, ' +
+    'help me love others, and keep my family safe. In Jesus’ name, Amen.';
+  var prayerKn = 'ಕರ್ತನಾದ ಯೇಸುವೇ, ಈ ಹೊಸ ದಿನಕ್ಕಾಗಿ ಧನ್ಯವಾದ. ನನ್ನ ಹೆಜ್ಜೆಗಳನ್ನು ನಡೆಸಿರಿ, ನನ್ನ ಹೃದಯವನ್ನು ನಿಮ್ಮ ಶಾಂತಿಯಿಂದ ತುಂಬಿರಿ, ' +
+    'ಇತರರನ್ನು ಪ್ರೀತಿಸಲು ಸಹಾಯ ಮಾಡಿರಿ, ನನ್ನ ಕುಟುಂಬವನ್ನು ಕಾಪಾಡಿರಿ. ಯೇಸುವಿನ ಹೆಸರಿನಲ್ಲಿ, ಆಮೆನ್.';
+  $('prayerEn').textContent = prayerEn;
+  $('prayerKn').textContent = prayerKn;
+  $('prayerStart').addEventListener('click', function () {
+    $('prayerBody').hidden = false;
+    $('prayerBody').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('prayerRead').addEventListener('click', function () {
+    speakItems([{ text: prayerEn, lang: 'en-IN' }, { text: prayerKn, lang: 'kn-IN' }]);
+  });
+  $('prayerVerse').addEventListener('click', function () { openRef('PSA', 5, 3); });
+}
+
+/* reading plans */
+function planDaysFromRefs(refs) {
+  return refs.map(function (r, i) {
+    return { day: i + 1, refs: [r] };
+  });
+}
+function chapterList(books) {
+  var list = [];
+  books.forEach(function (b) {
+    for (var c = 1; c <= b.chapters; c++) list.push([b.id, c]);
+  });
+  return list;
+}
+function groupedPlanDays(chapters, totalDays) {
+  var days = [];
+  var per = chapters.length / totalDays;
+  for (var d = 0; d < totalDays; d++) {
+    var from = Math.floor(d * per);
+    var to = Math.floor((d + 1) * per);
+    if (to <= from) to = from + 1;
+    days.push({ day: d + 1, refs: chapters.slice(from, Math.min(to, chapters.length)) });
+  }
+  return days.filter(function (d) { return d.refs.length; });
+}
+var PLANS = [
+  { id: 'true-love-7', cat: 'Love', icon: '❤️', title: 'True Love', titleKn: 'ನಿಜವಾದ ಪ್ರೀತಿ',
+    desc: '7 days in God’s love for you and your family.', descKn: 'ದೇವರ ಪ್ರೀತಿಯಲ್ಲಿ 7 ದಿನಗಳು.',
+    days: planDaysFromRefs([['JHN',3],['1CO',13],['ROM',8],['1JN',4],['PSA',136],['EPH',3],['SNG',2]]) },
+  { id: 'family-blessing-7', cat: 'Family', icon: '🏠', title: 'Family Blessing', titleKn: 'ಕುಟುಂಬ ಆಶೀರ್ವಾದ',
+    desc: '7 days of blessing, unity and prayer for the home.', descKn: 'ಮನೆಗಾಗಿ ಆಶೀರ್ವಾದ ಮತ್ತು ಪ್ರಾರ್ಥನೆಯ 7 ದಿನಗಳು.',
+    days: planDaysFromRefs([['JOS',24],['PSA',127],['PSA',128],['PRO',22],['EPH',5],['COL',3],['DEU',6]]) },
+  { id: 'peace-anxiety-7', cat: 'Anxiety', icon: '🕊️', title: 'Peace for Anxiety', titleKn: 'ಚಿಂತೆಗೆ ಶಾಂತಿ',
+    desc: '7 days of peace when the heart is worried.', descKn: 'ಹೃದಯ ಚಿಂತೆಯಲ್ಲಿದ್ದಾಗ ಶಾಂತಿಯ 7 ದಿನಗಳು.',
+    days: planDaysFromRefs([['PSA',23],['PHP',4],['ISA',41],['MAT',6],['JHN',14],['PSA',46],['1PE',5]]) },
+  { id: 'nt-90', cat: 'Whole Bible', icon: '✝', title: 'New Testament in 90 Days', titleKn: '90 ದಿನಗಳಲ್ಲಿ ಹೊಸ ಒಡಂಬಡಿಕೆ',
+    desc: 'Read Matthew to Revelation in about 90 days.', descKn: 'ಮತ್ತಾಯದಿಂದ ಪ್ರಕಟನೆಯವರೆಗೆ ಸುಮಾರು 90 ದಿನಗಳಲ್ಲಿ ಓದಿ.',
+    days: groupedPlanDays(chapterList(BOOKS.filter(function (b) { return b.testament === 'NT'; })), 90) },
+  { id: 'whole-bible-year', cat: 'Whole Bible', icon: '📖', title: 'Whole Bible in a Year', titleKn: 'ಒಂದು ವರ್ಷದಲ್ಲಿ ಸಂಪೂರ್ಣ ಬೈಬಲ್',
+    desc: 'Genesis to Revelation in 365 days, a few chapters daily.', descKn: 'ಆದಿಕಾಂಡದಿಂದ ಪ್ರಕಟನೆಯವರೆಗೆ 365 ದಿನಗಳಲ್ಲಿ ಓದಿ.',
+    days: groupedPlanDays(chapterList(BOOKS), 365) }
+];
+var planCat = 'All';
+var openPlanId = null;
+function planProgress() { return lsGet('calvaryBible.plans', {}); }
+function savePlanProgress(p) { lsSet('calvaryBible.plans', p); }
+function planStats(plan) {
+  var p = planProgress()[plan.id] || {};
+  var done = Object.keys(p.done || {}).filter(function (k) { return p.done[k]; }).length;
+  return { started: !!p.started, done: done, total: plan.days.length,
+           pct: plan.days.length ? Math.round(done * 100 / plan.days.length) : 0 };
+}
+function planCard(plan) {
+  var st = planStats(plan);
+  var card = document.createElement('div');
+  card.className = 'plan-card';
+  card.innerHTML = '<h4></h4><p class="plan-desc"></p>' +
+    '<div class="progress-track"><div class="progress-fill" style="width:' + st.pct + '%"></div></div>' +
+    '<p>' + plan.days.length + ' days · ದಿನಗಳು · ' + st.done + '/' + st.total +
+    ' done · ಮುಗಿದಿದೆ · ' + st.pct + '%</p>';
+  card.querySelector('h4').textContent = plan.icon + ' ' + plan.title + ' · ' + plan.titleKn;
+  card.querySelector('.plan-desc').textContent = plan.desc + ' ' + plan.descKn;
+  var btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'plan-open';
+  btn.textContent = (st.started ? 'Continue · ಮುಂದುವರಿಸಿ' : 'Start plan · ಆರಂಭಿಸಿ');
+  btn.addEventListener('click', function () {
+    var p = planProgress();
+    if (!p[plan.id]) p[plan.id] = { started: true, done: {} };
+    p[plan.id].started = true;
+    savePlanProgress(p);
+    openPlanId = plan.id;
+    renderPlans();
+    $('planDetail').scrollIntoView({ behavior: 'smooth' });
+  });
+  card.appendChild(btn);
+  return card;
+}
+function renderPlans() {
+  var cats = ['All', 'Love', 'Family', 'Anxiety', 'Whole Bible'];
+  var catBox = $('planCats');
+  catBox.innerHTML = '';
+  cats.forEach(function (cat) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (planCat === cat ? ' is-active' : '');
+    b.textContent = cat;
+    b.addEventListener('click', function () { planCat = cat; renderPlans(); });
+    catBox.appendChild(b);
+  });
+  var mine = $('myPlans');
+  mine.innerHTML = '';
+  var started = PLANS.filter(function (p) { return planStats(p).started; });
+  if (!started.length) {
+    mine.innerHTML = '<p class="empty-note">No plan started yet. Choose a plan below. · ಇನ್ನೂ ಯೋಜನೆ ಆರಂಭಿಸಿಲ್ಲ.</p>';
+  } else {
+    started.forEach(function (p) { mine.appendChild(planCard(p)); });
+  }
+  var list = $('planList');
+  list.innerHTML = '';
+  PLANS.filter(function (p) { return planCat === 'All' || p.cat === planCat; })
+    .forEach(function (p) { list.appendChild(planCard(p)); });
+  renderPlanDetail();
+}
+function renderPlanDetail() {
+  var box = $('planDetail');
+  box.innerHTML = '';
+  if (!openPlanId) return;
+  var plan = PLANS.filter(function (p) { return p.id === openPlanId; })[0];
+  if (!plan) return;
+  var prog = planProgress();
+  var done = (prog[plan.id] && prog[plan.id].done) || {};
+  var title = document.createElement('h3');
+  title.className = 'view-subtitle';
+  title.textContent = plan.icon + ' ' + plan.title + ' · ' + plan.titleKn;
+  box.appendChild(title);
+  plan.days.forEach(function (d) {
+    var row = document.createElement('div');
+    row.className = 'plan-day' + (done[d.day] ? ' is-done' : '');
+    var refsText = d.refs.map(function (r) { return refLabel(r[0], r[1], null); }).join('  •  ');
+    row.innerHTML = '<input type="checkbox" aria-label="Mark day complete">' +
+      '<div class="day-main"><strong>Day ' + d.day + ' · ದಿನ ' + d.day + '</strong><span></span></div>' +
+      '<button type="button">Read · ಓದಿ</button>';
+    row.querySelector('span').textContent = refsText;
+    var check = row.querySelector('input');
+    check.checked = !!done[d.day];
+    check.addEventListener('change', function () {
+      var p = planProgress();
+      if (!p[plan.id]) p[plan.id] = { started: true, done: {} };
+      p[plan.id].done[d.day] = check.checked;
+      savePlanProgress(p);
+      renderPlans();
+    });
+    row.querySelector('button').addEventListener('click', function () {
+      openRef(d.refs[0][0], d.refs[0][1], null);
+    });
+    box.appendChild(row);
+  });
+}
+function setupPlans() { /* rendered when Plan view opens */ }
+
+/* more: quiz, facts, saved lists */
+var QUIZ = [
+  { q:'Who built the ark?', qkn:'ನಾವೆಯನ್ನು ಕಟ್ಟಿದವರು ಯಾರು?', o:[['Noah','ನೋಹ'],['Moses','ಮೋಶೆ'],['Abraham','ಅಬ್ರಹಾಮ']], a:0, ref:'Genesis 6 · ಆದಿಕಾಂಡ 6' },
+  { q:'Where was Jesus born?', qkn:'ಯೇಸು ಎಲ್ಲಿ ಜನಿಸಿದರು?', o:[['Nazareth','ನಜರೇತ್'],['Bethlehem','ಬೆತ್ಲೆಹೇಮ್'],['Jerusalem','ಯೆರೂಸಲೇಮ್']], a:1, ref:'Matthew 2 · ಮತ್ತಾಯ 2' },
+  { q:'How many books are in the Bible?', qkn:'ಬೈಬಲ್‌ನಲ್ಲಿ ಎಷ್ಟು ಪುಸ್ತಕಗಳಿವೆ?', o:[['39','39'],['27','27'],['66','66']], a:2, ref:'39 OT + 27 NT' },
+  { q:'Who led Israel out of Egypt?', qkn:'ಇಸ್ರಾಯೇಲರನ್ನು ಐಗುಪ್ತದಿಂದ ಕರೆತಂದವರು ಯಾರು?', o:[['Joshua','ಯೆಹೋಶುವ'],['Moses','ಮೋಶೆ'],['David','ದಾವೀದ']], a:1, ref:'Exodus · ವಿಮೋಚನಕಾಂಡ' },
+  { q:'Which king wrote many Psalms?', qkn:'ಅನೇಕ ಕೀರ್ತನೆಗಳನ್ನು ಬರೆದ ಅರಸ ಯಾರು?', o:[['Solomon','ಸೊಲೊಮೋನ'],['Saul','ಸೌಲ'],['David','ದಾವೀದ']], a:2, ref:'Psalms · ಕೀರ್ತನೆಗಳು' },
+  { q:'Jesus turned water into what?', qkn:'ಯೇಸು ನೀರನ್ನು ಏನಾಗಿ ಮಾಡಿದರು?', o:[['Wine','ದ್ರಾಕ್ಷಾರಸ'],['Oil','ಎಣ್ಣೆ'],['Milk','ಹಾಲು']], a:0, ref:'John 2 · ಯೋಹಾನ 2' },
+  { q:'How many disciples did Jesus choose?', qkn:'ಯೇಸು ಎಷ್ಟು ಶಿಷ್ಯರನ್ನು ಆರಿಸಿದರು?', o:[['10','10'],['12','12'],['7','7']], a:1, ref:'Matthew 10 · ಮತ್ತಾಯ 10' },
+  { q:'Who was swallowed by a great fish?', qkn:'ದೊಡ್ಡ ಮೀನು ನುಂಗಿದವರು ಯಾರು?', o:[['Jonah','ಯೋನ'],['Peter','ಪೇತ್ರ'],['Paul','ಪೌಲ']], a:0, ref:'Jonah 1 · ಯೋನ 1' },
+  { q:'On which day did Jesus rise?', qkn:'ಯೇಸು ಯಾವ ದಿನ ಎದ್ದರು?', o:[['First day','ಮೊದಲ ದಿನ'],['Second day','ಎರಡನೇ ದಿನ'],['Third day','ಮೂರನೇ ದಿನ']], a:2, ref:'Luke 24 · ಲೂಕ 24' },
+  { q:'What is the last book of the Bible?', qkn:'ಬೈಬಲ್‌ನ ಕೊನೆಯ ಪುಸ್ತಕ ಯಾವುದು?', o:[['Jude','ಯೂದನು'],['Revelation','ಪ್ರಕಟನೆ'],['Hebrews','ಇಬ್ರಿಯರಿಗೆ']], a:1, ref:'Revelation · ಪ್ರಕಟನೆ' }
+];
+var quizState = { i: 0, score: 0, answered: false };
+function renderQuiz() {
+  var box = $('quizBox');
+  box.hidden = false;
+  if (quizState.i >= QUIZ.length) {
+    box.innerHTML = '<h2>❓ Quiz · ಪ್ರಶ್ನೋತ್ತರ</h2><p><strong>Score: ' + quizState.score + '/' +
+      QUIZ.length + '</strong> · ಅಂಕಗಳು</p><p>God bless you! · ದೇವರು ಆಶೀರ್ವದಿಸಲಿ!</p>';
+    var again = document.createElement('button');
+    again.type = 'button'; again.className = 'primary-wide'; again.textContent = 'Play again · ಮತ್ತೆ ಆಡಿ';
+    again.addEventListener('click', function () {
+      quizState = { i: 0, score: 0, answered: false }; renderQuiz();
+    });
+    box.appendChild(again);
+    return;
+  }
+  var item = QUIZ[quizState.i];
+  quizState.answered = false;
+  box.innerHTML = '<h2>❓ Quiz · ಪ್ರಶ್ನೋತ್ತರ</h2><p>Question ' + (quizState.i + 1) + '/' +
+    QUIZ.length + ' · Score ' + quizState.score + '</p><p><strong></strong></p><p lang="kn"></p>' +
+    '<div class="quiz-options"></div><p class="quiz-feedback"></p>';
+  box.querySelectorAll('p')[1].querySelector('strong').textContent = item.q;
+  box.querySelectorAll('p')[2].textContent = item.qkn;
+  var opts = box.querySelector('.quiz-options');
+  item.o.forEach(function (opt, idx) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = opt[0] + ' · ' + opt[1];
+    b.addEventListener('click', function () {
+      if (quizState.answered) return;
+      quizState.answered = true;
+      var correct = idx === item.a;
+      if (correct) quizState.score++;
+      b.classList.add(correct ? 'is-correct' : 'is-wrong');
+      opts.children[item.a].classList.add('is-correct');
+      box.querySelector('.quiz-feedback').textContent =
+        (correct ? '✓ Correct! · ಸರಿ! ' : '✗ Not correct. · ಸರಿಯಲ್ಲ. ') + item.ref;
+      var next = document.createElement('button');
+      next.type = 'button'; next.className = 'primary-wide';
+      next.textContent = quizState.i === QUIZ.length - 1 ? 'See score · ಅಂಕ ನೋಡಿ' : 'Next · ಮುಂದೆ';
+      next.addEventListener('click', function () { quizState.i++; renderQuiz(); });
+      box.appendChild(next);
+    });
+    opts.appendChild(b);
+  });
+}
+var FACTS = [
+  ['The Bible has 66 books: 39 in the Old Testament and 27 in the New Testament.','ಬೈಬಲ್‌ನಲ್ಲಿ 66 ಪುಸ್ತಕಗಳಿವೆ: ಹಳೆಯ ಒಡಂಬಡಿಕೆಯಲ್ಲಿ 39, ಹೊಸದರಲ್ಲಿ 27.'],
+  ['Psalm 119 is the longest chapter in the Bible, with 176 verses.','ಕೀರ್ತನೆ 119 ಬೈಬಲ್‌ನ ಅತಿ ದೊಡ್ಡ ಅಧ್ಯಾಯ, 176 ವಚನಗಳಿವೆ.'],
+  ['The shortest verse in many English Bibles is “Jesus wept” (John 11:35).','“ಯೇಸು ಕಣ್ಣೀರು ಸುರಿಸಿದರು” (ಯೋಹಾನ 11:35) ಅತಿ ಚಿಕ್ಕ ವಚನಗಳಲ್ಲಿ ಒಂದು.'],
+  ['Genesis means “beginning”.','ಆದಿಕಾಂಡ ಎಂದರೆ “ಆರಂಭ”.'],
+  ['Bethlehem means “house of bread”.','ಬೆತ್ಲೆಹೇಮ್ ಎಂದರೆ “ರೊಟ್ಟಿಯ ಮನೆ”.'],
+  ['The Bible was written over about 1,500 years by many authors, led by God.','ಬೈಬಲ್ ಸುಮಾರು 1,500 ವರ್ಷಗಳಲ್ಲಿ ಅನೇಕ ಲೇಖಕರಿಂದ ಬರೆಯಲ್ಪಟ್ಟಿತು.'],
+  ['Jesus prayed early in the morning (Mark 1:35).','ಯೇಸು ಬೆಳಗ್ಗೆ ಬೇಗ ಪ್ರಾರ್ಥಿಸಿದರು (ಮಾರ್ಕ 1:35).'],
+  ['The first miracle of Jesus was at a wedding in Cana (John 2).','ಯೇಸುವಿನ ಮೊದಲ ಅದ್ಭುತ ಕಾನಾ ಊರಿನ ಮದುವೆಯಲ್ಲಿ ನಡೆಯಿತು (ಯೋಹಾನ 2).'],
+  ['David was a shepherd before he became king.','ದಾವೀದ ಅರಸನಾಗುವ ಮೊದಲು ಕುರುಬನಾಗಿದ್ದನು.'],
+  ['The book of Acts tells how the church began and grew.','ಅಪೊಸ್ತಲರ ಕೃತ್ಯಗಳು ಸಭೆ ಹೇಗೆ ಆರಂಭವಾಗಿ ಬೆಳೆಯಿತು ಎಂದು ಹೇಳುತ್ತದೆ.'],
+  ['“Amen” means “so be it” / truly.','“ಆಮೆನ್” ಎಂದರೆ “ಹಾಗೆಯೇ ಆಗಲಿ”.'],
+  ['Mount Ararat is where Noah’s ark rested (Genesis 8:4).','ನೋಹನ ನಾವೆ ಅರಾರತ್ ಬೆಟ್ಟದ ಮೇಲೆ ನಿಂತಿತು (ಆದಿಕಾಂಡ 8:4).'],
+  ['Paul wrote many letters to churches in the New Testament.','ಪೌಲನು ಹೊಸ ಒಡಂಬಡಿಕೆಯಲ್ಲಿ ಸಭೆಗಳಿಗೆ ಅನೇಕ ಪತ್ರಗಳನ್ನು ಬರೆದನು.'],
+  ['The last word of the Bible is “Amen” (Revelation 22:21).','ಬೈಬಲ್‌ನ ಕೊನೆಯ ಮಾತು “ಆಮೆನ್” (ಪ್ರಕಟನೆ 22:21).']
+];
+var factIndex = null;
+function renderFact() {
+  if (factIndex === null) factIndex = dayOfYear() % FACTS.length;
+  var f = FACTS[factIndex % FACTS.length];
+  var box = $('factBox');
+  box.hidden = false;
+  box.innerHTML = '<h2>💡 Did You Know? · <span lang="kn">ನಿಮಗೆ ತಿಳಿದಿದೆಯೇ?</span></h2><p></p><p lang="kn"></p>';
+  box.querySelectorAll('p')[0].textContent = f[0];
+  box.querySelectorAll('p')[1].textContent = f[1];
+  var next = document.createElement('button');
+  next.type = 'button'; next.className = 'primary-wide'; next.textContent = 'Next fact · ಮುಂದಿನ ವಿಷಯ';
+  next.addEventListener('click', function () { factIndex++; renderFact(); });
+  box.appendChild(next);
+}
+var savedTab = 'notes';
+function renderSaved() {
+  var box = $('savedList');
+  if (!box) return;
+  document.querySelectorAll('#savedTabs button').forEach(function (b) {
+    b.classList.toggle('is-active', b.getAttribute('data-saved') === savedTab);
+  });
+  var all = loadSaved();
+  var items = Object.keys(all).map(function (k) { return all[k]; }).filter(function (x) {
+    if (savedTab === 'notes') return !!x.note;
+    if (savedTab === 'bookmarks') return !!x.bookmark;
+    return !!x.highlight;
+  }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+  box.innerHTML = '';
+  if (!items.length) {
+    box.innerHTML = '<p class="empty-note">Nothing here yet. Tap a verse in Bible and add ' +
+      (savedTab === 'notes' ? 'a note' : savedTab === 'bookmarks' ? 'a bookmark' : 'a highlight') +
+      '. · ಇನ್ನೂ ಏನೂ ಇಲ್ಲ.</p>';
+    return;
+  }
+  items.forEach(function (x) {
+    var card = document.createElement('div');
+    card.className = 'saved-card';
+    card.innerHTML = '<h4></h4><p class="saved-en"></p><p class="saved-kn" lang="kn"></p>' +
+      (x.note ? '<p class="verse-note"></p>' : '') +
+      '<div class="saved-actions"><button type="button" class="saved-open">Open · ತೆರೆಯಿರಿ</button>' +
+      '<button type="button" class="saved-del">Delete · ಅಳಿಸಿ</button></div>';
+    card.querySelector('h4').textContent = refLabel(x.bookId, x.chapter, x.verse);
+    card.querySelector('.saved-en').textContent = x.en || '';
+    card.querySelector('.saved-kn').textContent = x.kn || '';
+    if (x.note) card.querySelector('.verse-note').textContent = '📝 ' + x.note;
+    card.querySelector('.saved-open').addEventListener('click', function () {
+      openRef(x.bookId, x.chapter, x.verse);
+    });
+    card.querySelector('.saved-del').addEventListener('click', function () {
+      var patch = {};
+      if (savedTab === 'notes') patch.note = '';
+      else if (savedTab === 'bookmarks') patch.bookmark = false;
+      else patch.highlight = false;
+      updateSaved(x.bookId, x.chapter, x.verse, patch, null);
+      renderSaved();
+      if (state.bookId === x.bookId && state.chapter === x.chapter) renderVerses();
+    });
+    box.appendChild(card);
+  });
+}
+function setupMore() {
+  $('quizTile').addEventListener('click', function () {
+    quizState = { i: 0, score: 0, answered: false };
+    renderQuiz();
+    $('quizBox').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('factTile').addEventListener('click', function () {
+    renderFact();
+    $('factBox').scrollIntoView({ behavior: 'smooth' });
+  });
+  document.querySelectorAll('#savedTabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      savedTab = b.getAttribute('data-saved');
+      renderSaved();
+    });
+  });
+}
+
+/* reader chrome: index/settings/floating, existing theme */
+function setupReaderChrome() {
+  $('indexBtn').addEventListener('click', function () { openIndex('books'); });
+  $('readerBookmark').addEventListener('click', function () {
+    if (!state.verses.length) return;
+    var n = state.verse || state.verses[0].n;
+    var v = state.verses.filter(function (x) { return x.n === n; })[0];
+    var marks = verseMarks(state.bookId, state.chapter, n);
+    var now = updateSaved(state.bookId, state.chapter, n, { bookmark: !marks.bookmark }, v);
+    selectVerse(n, false);
+    toast(now.bookmark ? 'Bookmarked ✓' : 'Bookmark removed');
+    renderVerses(); scrollToVerse(n);
+  });
+  var controls = document.querySelector('.controls-row');
+  var readRow = document.querySelector('.read-row');
+  if (controls) $('settingsLang').appendChild(controls);
+  if (readRow) $('settingsRead').appendChild(readRow);
+  var fontBox = document.querySelector('.text-size');
+  if (fontBox) $('settingsFont').appendChild(fontBox);
+  $('settingsBtn').addEventListener('click', function () { $('settingsOverlay').hidden = false; });
+  $('settingsClose').addEventListener('click', function () { $('settingsOverlay').hidden = true; });
+  $('settingsOverlay').addEventListener('click', function (e) {
+    if (e.target === $('settingsOverlay')) $('settingsOverlay').hidden = true;
+  });
+  $('floatPrev').addEventListener('click', function () { stepChapter(-1); });
+  $('floatNext').addEventListener('click', function () { stepChapter(1); });
+  $('floatListen').addEventListener('click', function () {
+    if (speechActive) { stopReading(); return; }
+    $('readChapterBtn').click();
+  });
+}
+
+
 /* ---------- init ---------- */
 
 function applyLang() {
@@ -1067,8 +1691,8 @@ function init() {
   applyLang();
   applyFont();
 
-  $('bookBtn').addEventListener('click', function () { openPicker('book'); });
-  $('chapterBtn').addEventListener('click', function () { openPicker('chapter'); });
+  $('bookBtn').addEventListener('click', function () { openIndex('books'); });
+  $('chapterBtn').addEventListener('click', function () { openIndex('chapters'); });
   $('pickerClose').addEventListener('click', closePicker);
   $('pickerOverlay').addEventListener('click', function (e) {
     if (e.target === $('pickerOverlay')) closePicker();
@@ -1112,6 +1736,13 @@ function init() {
   });
   setupSearchClear();
 
+  setupSplash();
+  setupViews();
+  setupIndex();
+  setupReaderChrome();
+  setupHome();
+  setupPlans();
+  setupMore();
   setupVoice();
   setupRegister();
   setupReadAloud();
@@ -1135,5 +1766,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, QUIZ: QUIZ, FACTS: FACTS };
 }

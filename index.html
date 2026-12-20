@@ -16,6 +16,40 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
+  <div class="splash-frame">
+    <span class="splash-corner tl" aria-hidden="true"></span><span class="splash-corner tr" aria-hidden="true"></span>
+    <span class="splash-corner bl" aria-hidden="true"></span><span class="splash-corner br" aria-hidden="true"></span>
+    <svg class="splash-dove" viewBox="0 0 240 190" role="img" aria-label="Golden dove with olive branch">
+      <defs><linearGradient id="doveGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f2d98c"/><stop offset=".55" stop-color="#c9a24b"/><stop offset="1" stop-color="#9a7422"/>
+      </linearGradient></defs>
+      <g fill="none" stroke="url(#doveGold)" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M58 142 C82 128 104 108 116 82 C124 64 124 46 116 28 C132 44 140 62 139 82 C138 108 120 132 92 148 C78 156 64 154 58 142 Z" fill="url(#doveGold)" stroke="none" opacity=".96"/>
+        <path d="M70 136 C52 118 42 96 44 70 C58 92 72 104 90 112 C74 112 60 104 50 90 C58 112 72 126 92 134" stroke-width="6"/>
+        <path d="M92 146 C78 158 62 166 42 168 C58 156 70 146 78 132 C84 146 96 154 112 156 C104 166 92 170 78 168" stroke-width="6"/>
+        <path d="M116 84 C132 66 152 58 172 62 C160 76 144 88 126 94 C140 92 154 86 166 74 C158 94 140 106 120 108" stroke-width="6"/>
+        <path d="M128 70 C136 52 152 42 170 44 C164 58 152 68 138 72 C150 70 162 64 172 54 C170 72 156 84 140 86" stroke-width="5"/>
+      </g>
+      <circle cx="174" cy="48" r="17" fill="url(#doveGold)"/>
+      <path d="M189 44 L214 52 L190 60 C186 54 186 49 189 44 Z" fill="#e8c96a"/>
+      <circle cx="179" cy="44" r="3" fill="#111"/>
+      <g stroke="#4d9b57" stroke-width="4" fill="#57b368" stroke-linecap="round">
+        <path d="M210 54 C220 66 226 78 228 92" fill="none"/>
+        <ellipse cx="218" cy="66" rx="11" ry="5" transform="rotate(38 218 66)"/>
+        <ellipse cx="226" cy="80" rx="11" ry="5" transform="rotate(62 226 80)"/>
+        <ellipse cx="210" cy="82" rx="10" ry="5" transform="rotate(-24 210 82)"/>
+        <ellipse cx="222" cy="96" rx="10" ry="5" transform="rotate(28 222 96)"/>
+      </g>
+    </svg>
+    <div class="splash-bottom">
+      <p class="splash-title">CALVARY BIBLE</p>
+      <p class="splash-lang">English + <span lang="kn">ಕನ್ನಡ</span></p>
+      <p class="splash-church">Calvary AG Church, Hoskote<br><span lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</span></p>
+      <p class="splash-tap">Tap to open · <span lang="kn">ತೆರೆಯಲು ಒತ್ತಿ</span></p>
+    </div>
+  </div>
+</div>
 <header class="app-header">
   <div class="brand">
     <img class="brand-icon" src="icons/icon-192.png" alt="" width="48" height="48">
@@ -46,7 +80,76 @@
 </header>
 
 <main>
-  <section class="picker-card" aria-label="Select book, chapter and verse">
+  <section id="viewHome" class="app-view" aria-label="Home">
+    <div class="daily-hero">
+      <p class="daily-kicker">✝ Verse of the Day · <span lang="kn">ಇಂದಿನ ವಚನ</span></p>
+      <p id="dailyRef" class="daily-ref">Loading…</p>
+      <p id="dailyEn" class="daily-text"></p>
+      <p id="dailyKn" class="daily-text daily-kn" lang="kn"></p>
+      <div class="card-actions">
+        <button id="dailyOpen" type="button">Open in Bible · <span lang="kn">ಬೈಬಲ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ</span></button>
+        <button id="dailyRead" type="button">🔊 Read · <span lang="kn">ಓದಿ</span></button>
+        <button id="dailyCopy" type="button">Copy · <span lang="kn">ನಕಲಿಸಿ</span></button>
+        <button id="dailyShare" type="button">Share · <span lang="kn">ಹಂಚಿಕೊಳ್ಳಿ</span></button>
+      </div>
+    </div>
+    <div class="home-card prayer-card">
+      <h2>🌅 Morning Prayer · <span lang="kn">ಬೆಳಗಿನ ಪ್ರಾರ್ಥನೆ</span></h2>
+      <p>Begin the day with God’s Word and prayer. <span lang="kn">ದೇವರ ವಾಕ್ಯ ಮತ್ತು ಪ್ರಾರ್ಥನೆಯೊಂದಿಗೆ ದಿನ ಆರಂಭಿಸಿ.</span></p>
+      <button id="prayerStart" class="primary-wide" type="button">Start · <span lang="kn">ಆರಂಭಿಸಿ</span></button>
+      <div id="prayerBody" hidden>
+        <p id="prayerEn"></p><p id="prayerKn" lang="kn"></p>
+        <div class="card-actions">
+          <button id="prayerRead" type="button">🔊 Read prayer · <span lang="kn">ಪ್ರಾರ್ಥನೆ ಓದಿ</span></button>
+          <button id="prayerVerse" type="button">Psalm 5:3 · <span lang="kn">ಕೀರ್ತನೆ 5:3</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="home-grid">
+      <button class="home-tile" type="button" data-goto="bible">📖<strong>Bible</strong><span lang="kn">ಬೈಬಲ್ ಓದಿ</span></button>
+      <button class="home-tile" type="button" data-goto="plan">🗓️<strong>Reading Plan</strong><span lang="kn">ಓದುವ ಯೋಜನೆ</span></button>
+      <button class="home-tile" type="button" data-goto="more">✨<strong>Quiz &amp; More</strong><span lang="kn">ಪ್ರಶ್ನೋತ್ತರ</span></button>
+      <button id="homeRegister" class="home-tile" type="button">✝<strong>Register</strong><span lang="kn">ವಿಶ್ವಾಸಿ ನೋಂದಣಿ</span></button>
+    </div>
+  </section>
+
+  <section id="viewPlan" class="app-view" aria-label="Reading plans" hidden>
+    <h2 class="view-title">Reading Plans · <span lang="kn">ಓದುವ ಯೋಜನೆಗಳು</span></h2>
+    <h3 class="view-subtitle">My Plans · <span lang="kn">ನನ್ನ ಯೋಜನೆಗಳು</span></h3>
+    <div id="myPlans"></div>
+    <h3 class="view-subtitle">Popular Plans · <span lang="kn">ಜನಪ್ರಿಯ ಯೋಜನೆಗಳು</span></h3>
+    <div id="planCats" class="chip-row" role="group" aria-label="Plan categories"></div>
+    <div id="planList"></div>
+    <div id="planDetail"></div>
+  </section>
+
+  <section id="viewMore" class="app-view" aria-label="More" hidden>
+    <h2 class="view-title">More · <span lang="kn">ಇನ್ನಷ್ಟು</span></h2>
+    <h3 class="view-subtitle">Learning Bible · <span lang="kn">ಬೈಬಲ್ ಕಲಿಕೆ</span></h3>
+    <div class="home-grid three">
+      <button class="home-tile" type="button" data-goto="plan">🗓️<strong>Plan</strong><span lang="kn">ಯೋಜನೆ</span></button>
+      <button id="quizTile" class="home-tile" type="button">❓<strong>Quiz</strong><span lang="kn">ಪ್ರಶ್ನೋತ್ತರ</span></button>
+      <button id="factTile" class="home-tile" type="button">💡<strong>Did You Know?</strong><span lang="kn">ನಿಮಗೆ ತಿಳಿದಿದೆಯೇ?</span></button>
+    </div>
+    <div id="quizBox" class="home-card" hidden></div>
+    <div id="factBox" class="home-card" hidden></div>
+    <h3 class="view-subtitle">Study Progress · <span lang="kn">ಅಧ್ಯಯನ ಪ್ರಗತಿ</span></h3>
+    <div id="progressBox" class="home-card"></div>
+    <h3 class="view-subtitle">My Notes · <span lang="kn">ನನ್ನ ಟಿಪ್ಪಣಿಗಳು</span></h3>
+    <div class="chip-row" id="savedTabs">
+      <button type="button" data-saved="notes" class="chip is-active">Notes · ಟಿಪ್ಪಣಿ</button>
+      <button type="button" data-saved="bookmarks" class="chip">Bookmarks · ಗುರುತು</button>
+      <button type="button" data-saved="highlights" class="chip">Highlights · ಹೈಲೈಟ್</button>
+    </div>
+    <div id="savedList"></div>
+  </section>
+  <div class="reader-bar bible-only">
+    <button id="indexBtn" type="button" aria-label="Open Bible index">☰<span>Index · ಸೂಚಿ</span></button>
+    <strong id="readerRef">Genesis 1</strong>
+    <button id="readerBookmark" type="button" aria-label="Bookmark selected verse">🔖</button>
+    <button id="settingsBtn" type="button" aria-label="Reader settings">⚙️</button>
+  </div>
+  <section class="picker-card bible-only" aria-label="Select book, chapter and verse">
     <div class="picker-row">
       <button id="bookBtn" class="picker-btn book-picker" type="button">
         <span class="picker-label">Book · <span lang="kn">ಪುಸ್ತಕ</span></span>
@@ -81,27 +184,27 @@
     </div>
   </section>
 
-  <nav class="chapter-nav" aria-label="Chapter navigation">
+  <nav class="chapter-nav bible-only" aria-label="Chapter navigation">
     <button id="prevBtn" type="button">‹ Prev chapter</button>
     <h2 id="chapterTitle">Genesis 1</h2>
     <button id="nextBtn" type="button">Next chapter ›</button>
   </nav>
-  <p id="chapterTitleKn" class="chapter-title-kn" lang="kn"></p>
+  <p id="chapterTitleKn" class="chapter-title-kn bible-only" lang="kn"></p>
 
-  <div id="statusBox" class="status-box" hidden>
+  <div id="statusBox" class="status-box bible-only" hidden>
     <p id="statusText"></p>
     <button id="retryBtn" type="button" hidden>Try again</button>
   </div>
 
-  <section id="verses" class="verses" aria-live="polite"></section>
+  <section id="verses" class="verses bible-only" aria-live="polite"></section>
 
-  <nav class="chapter-nav bottom-nav" aria-label="Chapter navigation">
+  <nav class="chapter-nav bottom-nav bible-only" aria-label="Chapter navigation">
     <button id="prevBtn2" type="button">‹ Prev chapter</button>
     <button id="nextBtn2" type="button">Next chapter ›</button>
   </nav>
 
 
-  <section class="register-card" aria-label="Believer registration">
+  <section class="register-card bible-only" aria-label="Believer registration">
     <button id="registerToggle" class="register-toggle" type="button" aria-expanded="false">
       ✝ Register as Believer · <span lang="kn">ವಿಶ್ವಾಸಿಯಾಗಿ ನೋಂದಾಯಿಸಿ</span>
     </button>
@@ -148,7 +251,7 @@
     </form>
   </section>
 
-  <details class="install-help">
+  <details class="install-help bible-only">
     <summary>📱 Install / Add to Home Screen</summary>
     <div class="install-help-body">
       <p><strong>Android (Chrome):</strong> tap <em>Install app</em> above if shown, or tap the ⋮ menu → <em>Install app</em> / <em>Add to Home screen</em>.</p>
@@ -157,7 +260,7 @@
     </div>
   </details>
 
-  <footer class="app-footer">
+  <footer class="app-footer bible-only">
     <p>✝ Calvary AG Church, Hoskote · <span lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</span></p>
     <p class="attribution">
       English: World English Bible (WEB), public domain.
@@ -169,18 +272,50 @@
   </footer>
 </main>
 
-<div id="pickerOverlay" class="overlay" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+<div id="pickerOverlay" class="overlay index-overlay" hidden>
+  <div class="sheet index-sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
     <div class="sheet-head">
-      <h2 id="pickerTitle">Select book</h2>
-      <button id="pickerClose" class="sheet-close" type="button" aria-label="Close">✕</button>
+      <h2 id="pickerTitle">Index · <span lang="kn">ಸೂಚಿ</span></h2>
+      <button id="pickerClose" class="sheet-close" type="button" aria-label="Close index">✕</button>
+    </div>
+    <div class="index-tabs" role="tablist" aria-label="Index tabs">
+      <button type="button" data-index-tab="books">Books<br><small lang="kn">ಪುಸ್ತಕಗಳು</small></button>
+      <button type="button" data-index-tab="chapters">Chapters<br><small lang="kn">ಅಧ್ಯಾಯಗಳು</small></button>
+      <button type="button" data-index-tab="verses">Verses<br><small lang="kn">ವಚನಗಳು</small></button>
     </div>
     <input id="bookSearch" type="search" autocomplete="off" placeholder="Search book… e.g. John, ಯೋಹಾನ, Luka">
     <div id="pickerBody" class="sheet-body"></div>
+    <div class="testament-toggle" role="group" aria-label="Testament">
+      <button type="button" data-testament="OT">Old Testament<br><small lang="kn">ಹಳೆಯ ಒಡಂಬಡಿಕೆ</small></button>
+      <button type="button" data-testament="NT">New Testament<br><small lang="kn">ಹೊಸ ಒಡಂಬಡಿಕೆ</small></button>
+    </div>
   </div>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<div class="floating-actions bible-only" aria-label="Reader quick actions">
+  <button id="floatPrev" type="button" aria-label="Previous chapter">‹</button>
+  <button id="floatListen" type="button" aria-label="Listen to chapter">🎧</button>
+  <button id="floatNext" type="button" aria-label="Next chapter">›</button>
+</div>
+<div id="settingsOverlay" class="overlay" hidden>
+  <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-head"><h2 id="settingsTitle">Settings · <span lang="kn">ಸೆಟ್ಟಿಂಗ್‌ಗಳು</span></h2>
+    <button id="settingsClose" class="sheet-close" type="button" aria-label="Close settings">✕</button></div>
+    <div class="settings-body">
+      <p><strong>Language · <span lang="kn">ಭಾಷೆ</span></strong></p><div id="settingsLang"></div>
+      <p><strong>Text size · <span lang="kn">ಅಕ್ಷರ ಗಾತ್ರ</span></strong></p><div id="settingsFont"></div>
+      <p><strong>Read aloud · <span lang="kn">ಓದಿ ಕೇಳಿ</span></strong></p><div id="settingsRead"></div>
+    </div>
+  </div>
+</div>
+<nav id="bottomNav" class="bottom-nav-bar" aria-label="Main navigation">
+  <button type="button" data-view="home"><span aria-hidden="true">⌂</span>Home<small lang="kn">ಮುಖಪುಟ</small></button>
+  <button type="button" data-view="bible"><span aria-hidden="true">📖</span>Bible<small lang="kn">ಬೈಬಲ್</small></button>
+  <button type="button" data-view="plan"><span aria-hidden="true">🗓️</span>Plan<small lang="kn">ಯೋಜನೆ</small></button>
+  <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
+</nav>
 
 <script src="app.js"></script>
 </body>
