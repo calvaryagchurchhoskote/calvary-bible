@@ -10,6 +10,12 @@
  *               familyCount,familyNames,prayer,verificationToken}
  *   prayerRequest {name,mobile,email,request,share}
  *   adminList  {password}                   -> {believers:[...], prayerRequests:[...]}
+ *   tts        {text,lang,gender}           -> {audioBase64,mime}
+ *              AI natural voice proxy (Google Cloud Text-to-Speech).
+ *              Requires Script Property GOOGLE_TTS_API_KEY (set in
+ *              Project Settings > Script Properties; never in code).
+ *              Without it, returns code TTS_NOT_CONFIGURED and the app
+ *              falls back to the phone voice automatically.
  *
  * UPDATE NOTE: after pasting a new version of this file, redeploy:
  * Deploy > Manage deployments > edit (pencil) > Version: New version >
@@ -24,7 +30,8 @@
  *   2. Deploy > New deployment > Web app > Execute as: Me,
  *      Who has access: Anyone. Copy the /exec URL into app.js + admin.js
  *      REGISTER_API_URL.
- * Secrets (OTP salt, token secret, admin hash) live only in Script
+ * Secrets (OTP salt, token secret, admin hash, GOOGLE_TTS_API_KEY)
+ * live only in Script
  * Properties — never in this file or the frontend.
  */
 
@@ -69,6 +76,7 @@ function doPost(e) {
     if (action === 'register') return json_(register_(body));
     if (action === 'prayerRequest') return json_(prayerRequest_(body));
     if (action === 'adminList') return json_(adminList_(body));
+    if (action === 'tts') return json_(tts_(body));
     return json_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
     return json_({ ok: false, error: 'Server error. Please try again.' });
@@ -303,6 +311,80 @@ function prayerRequest_(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------------- AI natural voice (Google Cloud TTS proxy) ----------------
+   The API key lives ONLY in Script Properties (GOOGLE_TTS_API_KEY),
+   set by the church admin in Project Settings > Script Properties.
+   It is never in this file, the frontend, or GitHub. If the property
+   is missing, tts returns TTS_NOT_CONFIGURED and the app uses the
+   phone voice instead. */
+var TTS_LANGS = { 'en-in': 'en-IN', 'kn-in': 'kn-IN', 'te-in': 'te-IN', 'ta-in': 'ta-IN',
+                  en: 'en-IN', kn: 'kn-IN', te: 'te-IN', ta: 'ta-IN' };
+/* Preferred natural voices; if Google rejects a name (not available in
+   that project/region), tts_ retries once with languageCode+ssmlGender
+   only and Google picks the voice. */
+var TTS_PREFERRED_VOICES = {
+  'en-IN': { MALE: 'en-IN-Neural2-B', FEMALE: 'en-IN-Neural2-A' },
+  'kn-IN': { MALE: 'kn-IN-Wavenet-B', FEMALE: 'kn-IN-Wavenet-A' },
+  'te-IN': { MALE: 'te-IN-Wavenet-B', FEMALE: 'te-IN-Wavenet-A' },
+  'ta-IN': { MALE: 'ta-IN-Wavenet-B', FEMALE: 'ta-IN-Wavenet-A' }
+};
+function ttsVoice_(lang, gender, usePreferred) {
+  var voice = { languageCode: lang };
+  var ssmlGender = gender === 'male' ? 'MALE' : gender === 'female' ? 'FEMALE' : null;
+  if (ssmlGender) {
+    voice.ssmlGender = ssmlGender;
+    if (usePreferred && TTS_PREFERRED_VOICES[lang] && TTS_PREFERRED_VOICES[lang][ssmlGender]) {
+      voice.name = TTS_PREFERRED_VOICES[lang][ssmlGender];
+    }
+  }
+  return voice;
+}
+function ttsSynthesize_(apiKey, text, lang, gender, usePreferred) {
+  var payload = {
+    input: { text: text },
+    voice: ttsVoice_(lang, gender, usePreferred),
+    audioConfig: { audioEncoding: 'MP3', speakingRate: 1 }
+  };
+  var res = UrlFetchApp.fetch(
+    'https://texttospeech.googleapis.com/v1/text:synthesize?key=' +
+      encodeURIComponent(apiKey),
+    {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+  var code = res.getResponseCode();
+  var data = null;
+  try { data = JSON.parse(res.getContentText() || '{}'); } catch (e) { data = null; }
+  return { status: code, audioContent: data && data.audioContent ? data.audioContent : null };
+}
+function tts_(body) {
+  var text = clip(body.text, 4500);
+  if (!text) return { ok: false, error: 'No text to read.', code: 'TTS_NO_TEXT' };
+  if (String(body.text || '').length > 4500) {
+    return { ok: false, error: 'Text too long for AI voice.', code: 'TTS_TOO_LONG' };
+  }
+  var lang = TTS_LANGS[String(body.lang || '').toLowerCase().replace(/_/g, '-')] || null;
+  if (!lang) return { ok: false, error: 'Language not supported for AI voice.', code: 'TTS_BAD_LANG' };
+  var gender = String(body.gender || 'auto').toLowerCase();
+  if (gender !== 'male' && gender !== 'female') gender = 'auto';
+  var apiKey = PropertiesService.getScriptProperties().getProperty('GOOGLE_TTS_API_KEY');
+  if (!apiKey) {
+    return { ok: false, error: 'AI voice not configured', code: 'TTS_NOT_CONFIGURED' };
+  }
+  var result = ttsSynthesize_(apiKey, text, lang, gender, true);
+  if (!(result.status === 200 && result.audioContent) && gender !== 'auto') {
+    /* Preferred Neural2/Wavenet name may be unavailable: retry letting
+       Google choose by languageCode + ssmlGender. */
+    result = ttsSynthesize_(apiKey, text, lang, gender, false);
+  }
+  if (result.status === 200 && result.audioContent) {
+    return { ok: true, audioBase64: result.audioContent, mime: 'audio/mpeg' };
+  }
+  return { ok: false, error: 'AI voice unavailable', code: 'TTS_ERROR' };
 }
 
 /* ---------------- admin ---------------- */
