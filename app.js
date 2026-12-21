@@ -258,7 +258,7 @@ function parseReference(input) {
 
 var state = {
   bookId: 'GEN', chapter: 1, verse: null,
-  lang: 'en-kn', fontStep: 0, verses: [], headings: {}
+  lang: 'en-kn', fontStep: 0, voiceGender: 'auto', voiceEngine: 'ai', verses: [], headings: {}
 };
 
 function $(id) { return document.getElementById(id); }
@@ -275,7 +275,7 @@ function lsSet(key, value) {
 function savePrefs() {
   lsSet('calvary-bible-prefs', {
     bookId: state.bookId, chapter: state.chapter, verse: state.verse,
-    lang: state.lang, fontStep: state.fontStep
+    lang: state.lang, fontStep: state.fontStep, voiceGender: state.voiceGender, voiceEngine: state.voiceEngine
   });
 }
 
@@ -909,13 +909,198 @@ var speechRate = 1;
 var speechOnDone = null;
 var currentUtterance = null; /* keep ref: iOS Safari GC bug */
 
+/* Voice gender choice: 'auto' | 'male' | 'female'. Browsers do not
+   expose voice gender directly, so it is guessed from known voice
+   names; availability depends on the voices installed on the phone. */
+function normalizeVoiceGender(g) {
+  return (g === 'male' || g === 'female') ? g : 'auto';
+}
+function normalizeVoiceEngine(e) {
+  return e === 'phone' ? 'phone' : 'ai';
+}
+/* AI natural voice: audio fetched verse-by-verse from the Apps Script
+   backend (action 'tts'), cached in memory for this session. Any
+   backend error / not-configured response falls back to phone voice
+   for the rest of the session (re-selecting AI or Test voice retries). */
+var aiAudioCache = {};
+var aiAudioCacheKeys = [];
+var aiAudioPromises = {};
+var aiFallbackSession = false;
+var aiFallbackNoted = false;
+var currentAudio = null;
+var currentItemLang = null;
+var speechGeneration = 0;
+function aiCacheKey(item) {
+  return item.lang + '|' + normalizeVoiceGender(state.voiceGender) + '|' + item.text;
+}
+function splitTextForTts(text, maxLen) {
+  maxLen = maxLen || 4500;
+  text = String(text || '');
+  if (text.length <= maxLen) return text ? [text] : [];
+  var chunks = [], rest = text;
+  while (rest.length > maxLen) {
+    var cut = rest.lastIndexOf('. ', maxLen);
+    if (cut < maxLen * 0.4) cut = rest.lastIndexOf(' ', maxLen);
+    if (cut <= 0) cut = maxLen;
+    chunks.push(rest.slice(0, cut + 1).trim());
+    rest = rest.slice(cut + 1).trim();
+  }
+  if (rest) chunks.push(rest);
+  return chunks.filter(Boolean);
+}
+function expandSpeechItems(items) {
+  var out = [];
+  (items || []).forEach(function (item) {
+    splitTextForTts(item.text, 4500).forEach(function (chunk) {
+      out.push({ text: chunk, lang: item.lang });
+    });
+  });
+  return out;
+}
+function fetchAiAudio(item) {
+  var key = aiCacheKey(item);
+  if (aiAudioCache[key]) return Promise.resolve(aiAudioCache[key]);
+  if (aiAudioPromises[key]) return aiAudioPromises[key];
+  if (!REGISTER_API_URL) return Promise.reject(new Error('TTS_NOT_CONFIGURED'));
+  var promise = registerApi({
+    action: 'tts', text: item.text, lang: item.lang,
+    gender: normalizeVoiceGender(state.voiceGender)
+  }).then(function (res) {
+    delete aiAudioPromises[key];
+    if (!res || !res.ok || !res.audioBase64) {
+      throw new Error((res && (res.code || res.error)) || 'TTS_ERROR');
+    }
+    var src = 'data:' + (res.mime || 'audio/mpeg') + ';base64,' + res.audioBase64;
+    aiAudioCache[key] = src;
+    aiAudioCacheKeys.push(key);
+    while (aiAudioCacheKeys.length > 80) {
+      delete aiAudioCache[aiAudioCacheKeys.shift()];
+    }
+    return src;
+  }, function (err) {
+    delete aiAudioPromises[key];
+    throw err;
+  });
+  aiAudioPromises[key] = promise;
+  return promise;
+}
+function noteAiFallback() {
+  aiFallbackSession = true;
+  refreshVoiceGenderNote();
+  if (!aiFallbackNoted) {
+    aiFallbackNoted = true;
+    toast('AI voice not available yet — using phone voice. AI ಧ್ವನಿ ಇನ್ನೂ ಸಿದ್ಧವಿಲ್ಲ.');
+  }
+}
+var FEMALE_VOICE_NAMES = ('female woman zira samantha karen moira tessa veena lekha priya heera kalpana swara ananya ' +
+  'fiona serena allison ava susan catherine joana aditi ishita kavya meera neha pooja shruti sita aisha divya ' +
+  'gayatri indira janani lata manjula nandini padma radha rani rekha sarita shanti uma vani vidya yamini amala ' +
+  'asha deepa geeta hema jaya kamala kirti lakshmi mala nisha pallavi rashmi ritu sapna seema shreya simran ' +
+  'sonia sunita tara usha varsha vijaya aarohi ahana amara anika arya avni diya gauri ira jhanvi kiara myra ' +
+  'navya pari riya sanya sia vaishnavi zoya').split(' ');
+var MALE_VOICE_NAMES = ('male man david daniel alex rishi ravi hemant prabhat arjun fred thomas oliver arthur george ' +
+  'james john michael william raj rahul rohit amit anil arun ashok deepak gaurav harish karan krishna manish ' +
+  'mohan nikhil prasad rajesh rakesh ramesh sanjay satish shankar suresh varun vijay vikram vinod vivek aarav ' +
+  'aditya akash aman anand ankit ansh ayush dev dhruv gopal hari ishan kabir kartik lakshman madhav nakul om ' +
+  'parth raghav ram rana rudra sahil samarth shiva siddharth soham tejas uday ved veer vihaan yash').split(' ');
+function classifyVoiceGender(voice) {
+  if (!voice) return null;
+  var name = String((voice.name || '') + ' ' + (voice.voiceURI || '')).toLowerCase();
+  if (name.indexOf('female') !== -1 || name.indexOf('woman') !== -1) return 'female';
+  if (/(^|[^a-z])male([^a-z]|$)/.test(name)) return 'male';
+  var tokens = name.split(/[^a-z]+/).filter(Boolean);
+  var i;
+  for (i = 0; i < tokens.length; i++) {
+    if (FEMALE_VOICE_NAMES.indexOf(tokens[i]) !== -1) return 'female';
+  }
+  for (i = 0; i < tokens.length; i++) {
+    if (MALE_VOICE_NAMES.indexOf(tokens[i]) !== -1) return 'male';
+  }
+  return null;
+}
+function voiceLangNorm(v) {
+  return String((v && v.lang) || '').toLowerCase().replace(/_/g, '-');
+}
+function bestVoiceIn(list) {
+  if (!list.length) return null;
+  return list.filter(function (v) { return v.default; })[0] || list[0];
+}
+/* Pure selection logic (voices passed in) so it can be unit-tested.
+   Exact-language gender match first, then any same-language gender
+   match, then the best exact-language voice, then best prefix voice. */
+function pickVoiceFrom(voices, lang, gender) {
+  voices = voices || [];
+  var target = String(lang || '').toLowerCase().replace(/_/g, '-');
+  var prefix = target.split('-')[0];
+  var exact = voices.filter(function (v) { return voiceLangNorm(v) === target; });
+  var sameLang = voices.filter(function (v) {
+    var l = voiceLangNorm(v);
+    return l === prefix || l.indexOf(prefix + '-') === 0;
+  });
+  gender = normalizeVoiceGender(gender);
+  if (gender !== 'auto') {
+    var exactGender = exact.filter(function (v) { return classifyVoiceGender(v) === gender; });
+    if (exactGender.length) return bestVoiceIn(exactGender);
+    var langGender = sameLang.filter(function (v) { return classifyVoiceGender(v) === gender; });
+    if (langGender.length) return bestVoiceIn(langGender);
+  }
+  return bestVoiceIn(exact) || bestVoiceIn(sameLang) || null;
+}
 function pickVoice(lang) {
   if (!('speechSynthesis' in window)) return null;
+  return pickVoiceFrom(window.speechSynthesis.getVoices() || [], lang, state.voiceGender);
+}
+function refreshVoiceGenderNote() {
+  var note = (typeof document !== 'undefined') ? $('voiceGenderNote') : null;
+  if (!note) return;
+  var base = 'Male/Female voice depends on phone voices. ' +
+    'ಪುರುಷ/ಮಹಿಳೆ ಧ್ವನಿ ಫೋನ್‌ನ ಧ್ವನಿಗಳ ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿದೆ.';
+  if (normalizeVoiceEngine(state.voiceEngine) === 'ai') {
+    note.textContent = aiFallbackSession
+      ? 'AI natural voice is not set up yet — phone voice is being used automatically. ' +
+        'AI ಸಹಜ ಧ್ವನಿ ಇನ್ನೂ ಸಿದ್ಧವಿಲ್ಲ — ಫೋನ್ ಧ್ವನಿ ಬಳಸಲಾಗುತ್ತಿದೆ. ' + base
+      : 'AI natural voice selected (Male/Female as chosen above). ' +
+        'If AI is not set up yet, phone voice will be used automatically. ' +
+        'AI ಸಹಜ ಧ್ವನಿ ಆಯ್ಕೆಯಾಗಿದೆ.';
+    return;
+  }
+  var gender = normalizeVoiceGender(state.voiceGender);
+  if (gender === 'auto' || !('speechSynthesis' in window)) { note.textContent = base; return; }
   var voices = window.speechSynthesis.getVoices() || [];
-  var prefix = lang.split('-')[0];
-  return voices.filter(function (v) { return v.lang === lang; })[0] ||
-         voices.filter(function (v) { return v.lang && v.lang.indexOf(prefix) === 0; })[0] ||
-         null;
+  if (!voices.length) { note.textContent = base; return; }
+  var found = [], missing = [];
+  selectedLangs().forEach(function (l) {
+    var speech = LANG_INFO[l].speech;
+    var prefix = speech.split('-')[0];
+    var has = voices.some(function (v) {
+      var vl = voiceLangNorm(v);
+      return (vl === prefix || vl.indexOf(prefix + '-') === 0) &&
+        classifyVoiceGender(v) === gender;
+    });
+    (has ? found : missing).push(LANG_INFO[l].name);
+  });
+  var label = gender === 'male' ? 'Male' : 'Female';
+  var parts = [];
+  if (found.length) parts.push(label + ' voice found for ' + found.join(', ') + '.');
+  if (missing.length) {
+    parts.push('No labelled ' + label.toLowerCase() + ' voice for ' + missing.join(', ') +
+      ' on this phone — best voice will be used.');
+  }
+  note.textContent = base + ' ' + parts.join(' ');
+}
+var VOICE_TEST_LINES = {
+  en: 'Praise the Lord. This is the Calvary Bible reading voice.',
+  kn: 'ದೇವರಿಗೆ ಸ್ತೋತ್ರ. ಇದು ಕ್ಯಾಲ್ವರಿ ಬೈಬಲ್ ಓದುವ ಧ್ವನಿ.',
+  te: 'ప్రభువుకు స్తోత్రం. ఇది కల్వరి బైబిల్ చదివే స్వరం.',
+  ta: 'கர்த்தருக்கு ஸ்தோத்திரம். இது கல்வாரி வேதாகம வாசிப்பு குரல்.'
+};
+function testVoice() {
+  aiFallbackSession = false;
+  aiFallbackNoted = false;
+  var items = selectedLangs().map(function (l) {
+    return { text: VOICE_TEST_LINES[l], lang: LANG_INFO[l].speech };
+  });
+  speakItems(items);
 }
 
 function setSpeakingUI(speaking) {
@@ -936,46 +1121,112 @@ function stopReading() {
   speechQueue = [];
   speechOnDone = null;
   audioChapterMode = false;
+  speechGeneration++;
+  if (currentAudio) {
+    try { currentAudio.pause(); currentAudio.removeAttribute('src'); currentAudio.load(); } catch (e) {}
+    currentAudio = null;
+  }
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   setSpeakingUI(false);
 }
 function togglePauseReading() {
-  if (!('speechSynthesis' in window) || !speechActive) return;
-  if (speechPaused) { window.speechSynthesis.resume(); speechPaused = false; }
-  else { window.speechSynthesis.pause(); speechPaused = true; }
+  if (!speechActive) return;
+  if (speechPaused) {
+    speechPaused = false;
+    if (currentAudio) {
+      var p = currentAudio.play();
+      if (p && p.catch) p.catch(function () {});
+    } else if ('speechSynthesis' in window) {
+      window.speechSynthesis.resume();
+    }
+  } else {
+    speechPaused = true;
+    if (currentAudio) currentAudio.pause();
+    else if ('speechSynthesis' in window) window.speechSynthesis.pause();
+  }
   setSpeakingUI(true);
 }
 
-function speakNext() {
-  if (!speechQueue.length) {
-    var done = speechOnDone; speechOnDone = null;
-    setSpeakingUI(false);
-    if (done) done();
-    return;
-  }
-  var item = speechQueue.shift();
+function speakPhoneItem(item, advance) {
+  if (!('speechSynthesis' in window)) { advance(); return; }
   var utter = new SpeechSynthesisUtterance(item.text);
   utter.lang = item.lang;
   var voice = pickVoice(item.lang);
   if (voice) utter.voice = voice;
   utter.rate = (item.lang === 'en-IN' ? 0.98 : 0.92) * speechRate;
   currentUtterance = utter;
+  utter.onend = advance;
+  utter.onerror = advance;
+  window.speechSynthesis.speak(utter);
+  /* iOS Safari sometimes starts paused */
+  if (window.speechSynthesis.paused && !speechPaused) window.speechSynthesis.resume();
+}
+function speakAiItem(item, advance, generation) {
+  fetchAiAudio(item).then(function (src) {
+    if (generation !== speechGeneration || !speechActive) return;
+    var audio = new Audio(src);
+    currentAudio = audio;
+    currentItemLang = item.lang;
+    audio.playbackRate = speechRate;
+    audio.onended = function () {
+      if (currentAudio === audio) currentAudio = null;
+      advance();
+    };
+    audio.onerror = function () {
+      if (currentAudio === audio) currentAudio = null;
+      if (generation !== speechGeneration) return;
+      noteAiFallback();
+      speakPhoneItem(item, advance);
+    };
+    /* Prefetch the next verse while this one plays (chapter continuity). */
+    if (speechQueue.length && !aiFallbackSession) {
+      fetchAiAudio(speechQueue[0]).catch(function () {});
+    }
+    if (!speechPaused) {
+      var p = audio.play();
+      if (p && p.catch) {
+        p.catch(function () {
+          if (generation !== speechGeneration || speechPaused) return;
+          if (currentAudio === audio) currentAudio = null;
+          noteAiFallback();
+          speakPhoneItem(item, advance);
+        });
+      }
+    }
+  }, function () {
+    if (generation !== speechGeneration || !speechActive) return;
+    noteAiFallback();
+    speakPhoneItem(item, advance);
+  });
+}
+function speakNext() {
+  if (!speechQueue.length) {
+    var done = speechOnDone; speechOnDone = null;
+    currentAudio = null;
+    setSpeakingUI(false);
+    if (done) done();
+    return;
+  }
+  var item = speechQueue.shift();
+  currentItemLang = item.lang;
   var advanced = false;
   var advance = function () {
     if (advanced) return;
     advanced = true;
     speakNext();
   };
-  utter.onend = advance;
-  utter.onerror = advance;
-  window.speechSynthesis.speak(utter);
-  /* iOS Safari sometimes starts paused */
-  if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+  if (normalizeVoiceEngine(state.voiceEngine) === 'ai' && !aiFallbackSession) {
+    speakAiItem(item, advance, speechGeneration);
+  } else {
+    speakPhoneItem(item, advance);
+  }
 }
 
 function speakItems(items, opts) {
   speechOnDone = (opts && opts.onDone) || null;
-  if (!('speechSynthesis' in window)) {
+  items = expandSpeechItems(items);
+  var useAi = normalizeVoiceEngine(state.voiceEngine) === 'ai' && !aiFallbackSession;
+  if (!useAi && !('speechSynthesis' in window)) {
     speechOnDone = null;
     toast('Read aloud is not supported in this browser. ಓದುವ ಸೌಲಭ್ಯ ಇಲ್ಲ.');
     return;
@@ -985,17 +1236,25 @@ function speakItems(items, opts) {
     toast('Nothing to read yet — wait for the chapter to load.');
     return;
   }
-  window.speechSynthesis.cancel();
+  speechGeneration++;
+  if (currentAudio) {
+    try { currentAudio.pause(); currentAudio.removeAttribute('src'); currentAudio.load(); } catch (e) {}
+    currentAudio = null;
+  }
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  speechPaused = false;
   speechQueue = items.slice();
   setSpeakingUI(true);
-  /* Warn if a selected language voice is missing, but still try it */
-  var missingVoice = LANG_ORDER.filter(function (l) {
-    return l !== 'en' && items.some(function (i) { return i.lang === LANG_INFO[l].speech; }) &&
-      !pickVoice(LANG_INFO[l].speech);
-  });
-  if (missingVoice.length) {
-    toast('No ' + missingVoice.map(function (l) { return LANG_INFO[l].name; }).join('/') +
-      ' voice on this phone — trying anyway.');
+  if (!useAi) {
+    /* Warn if a selected language voice is missing, but still try it */
+    var missingVoice = LANG_ORDER.filter(function (l) {
+      return l !== 'en' && items.some(function (i) { return i.lang === LANG_INFO[l].speech; }) &&
+        !pickVoice(LANG_INFO[l].speech);
+    });
+    if (missingVoice.length) {
+      toast('No ' + missingVoice.map(function (l) { return LANG_INFO[l].name; }).join('/') +
+        ' voice on this phone — trying anyway.');
+    }
   }
   speakNext();
 }
@@ -1013,8 +1272,40 @@ function setupReadAloud() {
     window.speechSynthesis.getVoices();
     window.speechSynthesis.onvoiceschanged = function () {
       window.speechSynthesis.getVoices();
+      refreshVoiceGenderNote();
     };
   }
+  var engineSel = $('voiceEngine');
+  if (engineSel) {
+    engineSel.value = normalizeVoiceEngine(state.voiceEngine);
+    engineSel.addEventListener('change', function () {
+      state.voiceEngine = normalizeVoiceEngine(engineSel.value);
+      if (state.voiceEngine === 'ai') {
+        aiFallbackSession = false;
+        aiFallbackNoted = false;
+      }
+      savePrefs();
+      refreshVoiceGenderNote();
+      toast(state.voiceEngine === 'ai'
+        ? 'Voice engine: AI natural voice · AI ಸಹಜ ಧ್ವನಿ'
+        : 'Voice engine: Phone voice · ಫೋನ್ ಧ್ವನಿ');
+    });
+  }
+  var genderSel = $('voiceGender');
+  if (genderSel) {
+    genderSel.value = normalizeVoiceGender(state.voiceGender);
+    genderSel.addEventListener('change', function () {
+      state.voiceGender = normalizeVoiceGender(genderSel.value);
+      savePrefs();
+      refreshVoiceGenderNote();
+      toast('Reading voice: ' + (state.voiceGender === 'auto' ? 'Auto' :
+        state.voiceGender === 'male' ? 'Male · ಪುರುಷ' : 'Female · ಮಹಿಳೆ') +
+        ' (applies from next verse)');
+    });
+  }
+  var testBtn = $('testVoiceBtn');
+  if (testBtn) testBtn.addEventListener('click', testVoice);
+  refreshVoiceGenderNote();
   $('readVerseBtn').addEventListener('click', function () {
     if (!state.verses.length) { toast('Chapter is still loading…'); return; }
     var n = state.verse || state.verses[0].n;
@@ -1031,7 +1322,8 @@ function setupReadAloud() {
   var speedSel = $('audioSpeed');
   if (speedSel) speedSel.addEventListener('change', function () {
     speechRate = Number(speedSel.value) || 1;
-    toast('Reading speed ' + speedSel.value + '× (applies from next verse)');
+    if (currentAudio) currentAudio.playbackRate = speechRate;
+    toast('Reading speed ' + speedSel.value + '×');
   });
 }
 
@@ -2766,6 +3058,7 @@ function applyLang() {
 function onLangChange(mode) {
   state.lang = normalizeLangMode(mode);
   applyLang(); savePrefs();
+  refreshVoiceGenderNote();
   renderDaily(); refreshDaily();
   /* Reload chapter only if a newly selected language is not loaded yet. */
   var missing = state.verses.length && selectedLangs().some(function (l) {
@@ -2789,6 +3082,8 @@ function init() {
     state.verse = prefs.verse || null;
     state.lang = normalizeLangMode(prefs.lang);
     state.fontStep = Math.max(-2, Math.min(4, prefs.fontStep || 0));
+    state.voiceGender = normalizeVoiceGender(prefs.voiceGender);
+    state.voiceEngine = normalizeVoiceEngine(prefs.voiceEngine);
   }
   applyLang();
   applyFont();
@@ -2881,5 +3176,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, extractChapter: extractChapter, loadChapter: loadChapter };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter };
 }

@@ -512,3 +512,7 @@ main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox
 .audio-opt input[type=checkbox]{width:20px;height:20px;accent-color:var(--maroon)}
 .audio-opt select{min-height:40px;border:1px solid var(--border);border-radius:10px;padding:6px 8px;font:inherit;background:#fff}
 .admin-section-title{margin-top:26px}
+
+/* male/female reading voice choice (settings read-aloud row) */
+.test-voice-btn{flex:0 1 auto;min-width:150px}
+.voice-gender-note{flex-basis:100%;margin:2px 0 0;font-size:.85rem;line-height:1.45;color:var(--maroon-dark);opacity:.85}

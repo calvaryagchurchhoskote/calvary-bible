@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
@@ -256,6 +256,19 @@
           <option value="0.8">0.8×</option><option value="0.9">0.9×</option>
           <option value="1" selected>1×</option><option value="1.15">1.15×</option><option value="1.3">1.3×</option>
         </select></label>
+      <label class="audio-opt">Voice engine · <span lang="kn">ಧ್ವನಿ ವಿಧ</span>
+        <select id="voiceEngine" aria-label="Voice engine">
+          <option value="phone">Phone voice · ಫೋನ್ ಧ್ವನಿ</option>
+          <option value="ai" selected>AI natural voice · AI ಸಹಜ ಧ್ವನಿ</option>
+        </select></label>
+      <label class="audio-opt">Voice · <span lang="kn">ಧ್ವನಿ</span>
+        <select id="voiceGender" aria-label="Reading voice">
+          <option value="auto" selected>Auto · ಸ್ವಯಂ</option>
+          <option value="male">Male · ಪುರುಷ</option>
+          <option value="female">Female · ಮಹಿಳೆ</option>
+        </select></label>
+      <button id="testVoiceBtn" class="read-btn test-voice-btn" type="button">▶ Test voice · <span lang="kn">ಧ್ವನಿ ಪರೀಕ್ಷಿಸಿ</span></button>
+      <p id="voiceGenderNote" class="voice-gender-note">AI natural voice selected. If AI is not set up yet, phone voice will be used automatically.</p>
     </div>
   </section>
 
@@ -408,6 +421,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=16"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
