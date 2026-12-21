@@ -342,6 +342,13 @@ var TTS_PREFERRED_VOICES = {
   'te-IN': { MALE: 'te-IN-Wavenet-B', FEMALE: 'te-IN-Wavenet-A' },
   'ta-IN': { MALE: 'ta-IN-Wavenet-B', FEMALE: 'ta-IN-Wavenet-A' }
 };
+/* Run ONCE in the Apps Script editor (select authorizeAiVoice, click Run)
+   to grant the external_request permission UrlFetchApp needs for the AI
+   voice (Google Cloud TTS) calls. Approve the authorization prompt. */
+function authorizeAiVoice() {
+  var r = UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
+  Logger.log('AI voice authorization OK: ' + r.getResponseCode());
+}
 function ttsVoice_(lang, gender, usePreferred) {
   var voice = { languageCode: lang };
   var ssmlGender = gender === 'male' ? 'MALE' : gender === 'female' ? 'FEMALE' : null;
