@@ -491,6 +491,9 @@ main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox
 .feature-card h4{margin:12px 0 6px;color:var(--maroon)}
 .feature-card p{line-height:1.55;margin:6px 0}
 .feature-list{margin:6px 0;padding-left:20px;line-height:1.55}
+.church-contact{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.45)}
+.church-contact p{margin:0;line-height:1.5}
+.church-contact .card-actions{margin-top:8px}
 .feature-list li{margin:6px 0}
 .feature-list button{min-height:40px;border:1px solid var(--border);background:#fff;border-radius:999px;padding:7px 13px;font:inherit;font-weight:700;color:var(--maroon);margin-left:6px}
 .feature-link-btn{display:inline-flex;align-items:center;min-height:44px;background:var(--gold);color:#2b1c05;text-decoration:none;font-weight:800;border-radius:999px;padding:9px 15px}

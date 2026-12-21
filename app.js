@@ -2204,11 +2204,17 @@ var KIDS_STORIES = [
 var CHURCH_INFO = {
   name: 'Calvary AG Church, Hoskote Malur',
   nameKn: 'ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ ಮಾಲೂರು',
-  pastor: '',            /* e.g. 'Pastor Name' */
+  pastor: 'Senior Pastor Jayakanthan',
+  contacts: [
+    { role: 'Senior Pastor', roleKn: 'ಹಿರಿಯ ಪಾದ್ರಿ', name: 'Jayakanthan',
+      phone: '9886763558', whatsapp: '9886763558' },
+    { role: 'Pastor', roleKn: 'ಪಾದ್ರಿ', name: 'Justus Jayakanthan',
+      phone: '9741753640', whatsapp: '9741753640' }
+  ],
   address: 'M V Extension, Hoskote, Karnataka 562114',
   addressKn: 'ಎಂ ವಿ ಎಕ್ಸ್ಟೆನ್ಶನ್, ಹೊಸಕೋಟೆ, ಕರ್ನಾಟಕ 562114',
-  phone: '',             /* 10-digit mobile, e.g. '9876543210' */
-  whatsapp: '',          /* 10-digit WhatsApp number (can be same as phone) */
+  phone: '',             /* general church phone, if different from contacts */
+  whatsapp: '',          /* general church WhatsApp, if different from contacts */
   services: [
     /* { day: 'Sunday', dayKn: 'ಭಾನುವಾರ', time: '9:00 AM', title: 'Sunday Worship', titleKn: 'ಭಾನುವಾರ ಆರಾಧನೆ' } */
   ],
@@ -2264,10 +2270,27 @@ function renderChurch() {
     : '<p>Service timings: <em>To be updated · ನವೀಕರಿಸಬೇಕು</em></p>';
   var phone = normMobile(info.phone || '');
   var wa = normMobile(info.whatsapp || '');
+  var waGreeting = encodeURIComponent('Praise the Lord, I am contacting from Calvary Bible app');
+  var contacts = (info.contacts && info.contacts.length)
+    ? '<h4>Pastors · <span lang="kn">ಪಾದ್ರಿಗಳು</span></h4>' +
+      info.contacts.map(function (c) {
+        var cPhone = normMobile(c.phone || '');
+        var cWa = normMobile(c.whatsapp || c.phone || '');
+        return '<div class="church-contact">' +
+          '<p><strong>' + escHtml(c.role) + ' · <span lang="kn">' + escHtml(c.roleKn || '') +
+          '</span></strong><br>' + escHtml(c.name) +
+          (cPhone ? '<br>+91 ' + escHtml(cPhone) : '') + '</p>' +
+          '<div class="card-actions">' +
+          (cPhone ? '<a class="feature-link-btn" href="tel:+91' + cPhone + '">📞 Call · <span lang="kn">ಕರೆ ಮಾಡಿ</span></a>' : '') +
+          (cWa ? '<a class="feature-link-btn" href="https://wa.me/91' + cWa + '?text=' + waGreeting +
+            '" target="_blank" rel="noopener">WhatsApp</a>' : '') +
+          '</div></div>';
+      }).join('')
+    : '<p><strong>Pastor · <span lang="kn">ಪಾದ್ರಿ</span>:</strong> ' + toUpdate(info.pastor) + '</p>';
   el.innerHTML =
     '<h3>⛪ ' + escHtml(info.name) + '</h3>' +
     '<p lang="kn">' + escHtml(info.nameKn) + '</p>' +
-    '<p><strong>Pastor · <span lang="kn">ಪಾಸ್ಟರ್</span>:</strong> ' + toUpdate(info.pastor) + '</p>' +
+    contacts +
     '<p><strong>Address · <span lang="kn">ವಿಳಾಸ</span>:</strong> ' + toUpdate(info.address) +
     (info.addressKn ? '<br><span lang="kn">' + escHtml(info.addressKn) + '</span>' : '') + '</p>' +
     '<h4>Service timings · <span lang="kn">ಆರಾಧನೆ ಸಮಯ</span></h4>' + services +
