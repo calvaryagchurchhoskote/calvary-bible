@@ -79,8 +79,20 @@ function doPost(e) {
     if (action === 'tts') return json_(tts_(body));
     return json_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
-    return json_({ ok: false, error: 'Server error. Please try again.' });
+    var debug = sanitizeDebug_(err);
+    Logger.log('doPost error: ' + debug);
+    return json_({ ok: false, error: 'Server error. Please try again.', debug: debug });
   }
+}
+
+/* Strip anything that could leak a secret from an error message before
+   logging it or returning it as debug: key=... query values and Google
+   API key tokens (AIza...). */
+function sanitizeDebug_(err) {
+  var msg = String((err && err.message) || err || '');
+  msg = msg.replace(/key=[^&\s"'<>]+/gi, 'key=[redacted]');
+  msg = msg.replace(/AIza[A-Za-z0-9_\-]+/g, '[redacted]');
+  return msg.slice(0, 500);
 }
 
 function json_(obj) {
@@ -347,19 +359,29 @@ function ttsSynthesize_(apiKey, text, lang, gender, usePreferred) {
     voice: ttsVoice_(lang, gender, usePreferred),
     audioConfig: { audioEncoding: 'MP3', speakingRate: 1 }
   };
-  var res = UrlFetchApp.fetch(
-    'https://texttospeech.googleapis.com/v1/text:synthesize?key=' +
-      encodeURIComponent(apiKey),
-    {
-      method: 'post',
-      contentType: 'application/json',
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true
-    });
+  var res;
+  try {
+    res = UrlFetchApp.fetch(
+      'https://texttospeech.googleapis.com/v1/text:synthesize?key=' +
+        encodeURIComponent(apiKey),
+      {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+  } catch (err) {
+    /* Fetch exceptions can embed the full URL (with key=...) — sanitize. */
+    return { status: 0, audioContent: null, error: sanitizeDebug_(err) };
+  }
   var code = res.getResponseCode();
   var data = null;
   try { data = JSON.parse(res.getContentText() || '{}'); } catch (e) { data = null; }
-  return { status: code, audioContent: data && data.audioContent ? data.audioContent : null };
+  var apiError = data && data.error && data.error.message
+    ? sanitizeDebug_(data.error.message) : null;
+  return { status: code,
+           audioContent: data && data.audioContent ? data.audioContent : null,
+           error: apiError };
 }
 function tts_(body) {
   var text = clip(body.text, 4500);
@@ -384,7 +406,10 @@ function tts_(body) {
   if (result.status === 200 && result.audioContent) {
     return { ok: true, audioBase64: result.audioContent, mime: 'audio/mpeg' };
   }
-  return { ok: false, error: 'AI voice unavailable', code: 'TTS_ERROR' };
+  var debug = 'status=' + result.status +
+    (result.error ? ' ' + sanitizeDebug_(result.error) : '');
+  Logger.log('tts error: ' + debug);
+  return { ok: false, error: 'AI voice unavailable', code: 'TTS_ERROR', debug: debug };
 }
 
 /* ---------------- admin ---------------- */
