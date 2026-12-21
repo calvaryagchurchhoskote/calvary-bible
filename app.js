@@ -258,7 +258,7 @@ function parseReference(input) {
 
 var state = {
   bookId: 'GEN', chapter: 1, verse: null,
-  lang: 'en-kn', fontStep: 0, voiceGender: 'auto', voiceEngine: 'ai', verses: [], headings: {}
+  lang: 'en-kn', fontStep: 0, voiceGender: 'auto', voiceEngine: 'phone', verses: [], headings: {}
 };
 
 function $(id) { return document.getElementById(id); }
@@ -905,7 +905,7 @@ function setupVoice() {
 var speechQueue = [];
 var speechActive = false;
 var speechPaused = false;
-var speechRate = 1;
+var speechRate = 0.9; /* default reading rate (Zepto AI-call style) */
 var speechOnDone = null;
 var currentUtterance = null; /* keep ref: iOS Safari GC bug */
 
@@ -916,7 +916,10 @@ function normalizeVoiceGender(g) {
   return (g === 'male' || g === 'female') ? g : 'auto';
 }
 function normalizeVoiceEngine(e) {
-  return e === 'phone' ? 'phone' : 'ai';
+  /* 'phone' = free AI voice (best natural voice on the phone, like
+     Zepto AI calls; no setup). 'ai' = optional Google Cloud voice.
+     Default for new users is the free voice; a saved choice is kept. */
+  return e === 'ai' ? 'ai' : 'phone';
 }
 /* AI natural voice: audio fetched verse-by-verse from the Apps Script
    backend (action 'tts'), cached in memory for this session. Any
@@ -989,7 +992,7 @@ function noteAiFallback() {
   refreshVoiceGenderNote();
   if (!aiFallbackNoted) {
     aiFallbackNoted = true;
-    toast('AI voice not available yet — using phone voice. AI ಧ್ವನಿ ಇನ್ನೂ ಸಿದ್ಧವಿಲ್ಲ.');
+    toast('Google AI voice not available yet — using free AI voice. ಉಚಿತ AI ಧ್ವನಿ ಬಳಸಲಾಗುತ್ತಿದೆ.');
   }
 }
 var FEMALE_VOICE_NAMES = ('female woman zira samantha karen moira tessa veena lekha priya heera kalpana swara ananya ' +
@@ -1021,13 +1024,33 @@ function classifyVoiceGender(voice) {
 function voiceLangNorm(v) {
   return String((v && v.lang) || '').toLowerCase().replace(/_/g, '-');
 }
+/* Voice quality score, matching Zepto Supply 360 AI calling voicePick:
+   Premium/Enhanced/Natural/Neural +4, Google +2, online voice
+   (localService === false) +1. Highest score wins. */
+function voiceScore(voice) {
+  if (!voice) return 0;
+  var name = String((voice.name || '') + ' ' + (voice.voiceURI || '')).toLowerCase();
+  var score = 0;
+  if (/premium|enhanced|natural|neural/.test(name)) score += 4;
+  if (name.indexOf('google') !== -1) score += 2;
+  if (voice.localService === false) score += 1;
+  return score;
+}
 function bestVoiceIn(list) {
   if (!list.length) return null;
-  return list.filter(function (v) { return v.default; })[0] || list[0];
+  var best = null, bestScore = -1;
+  list.forEach(function (v) {
+    var score = voiceScore(v);
+    if (score > bestScore || (score === bestScore && v.default && !(best && best.default))) {
+      best = v; bestScore = score;
+    }
+  });
+  return best;
 }
 /* Pure selection logic (voices passed in) so it can be unit-tested.
-   Exact-language gender match first, then any same-language gender
-   match, then the best exact-language voice, then best prefix voice. */
+   Within Male/Female, the highest-scored gender match wins (exact
+   language first, then same language); Auto picks the highest-scored
+   voice overall for the language. */
 function pickVoiceFrom(voices, lang, gender) {
   voices = voices || [];
   var target = String(lang || '').toLowerCase().replace(/_/g, '-');
@@ -1057,17 +1080,19 @@ function refreshVoiceGenderNote() {
     'ಪುರುಷ/ಮಹಿಳೆ ಧ್ವನಿ ಫೋನ್‌ನ ಧ್ವನಿಗಳ ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿದೆ.';
   if (normalizeVoiceEngine(state.voiceEngine) === 'ai') {
     note.textContent = aiFallbackSession
-      ? 'AI natural voice is not set up yet — phone voice is being used automatically. ' +
-        'AI ಸಹಜ ಧ್ವನಿ ಇನ್ನೂ ಸಿದ್ಧವಿಲ್ಲ — ಫೋನ್ ಧ್ವನಿ ಬಳಸಲಾಗುತ್ತಿದೆ. ' + base
-      : 'AI natural voice selected (Male/Female as chosen above). ' +
-        'If AI is not set up yet, phone voice will be used automatically. ' +
+      ? 'AI natural voice (Google Cloud) is not set up yet — free AI voice is being used automatically. ' +
+        'AI ಸಹಜ ಧ್ವನಿ ಇನ್ನೂ ಸಿದ್ಧವಿಲ್ಲ — ಉಚಿತ AI ಧ್ವನಿ ಬಳಸಲಾಗುತ್ತಿದೆ. ' + base
+      : 'AI natural voice (Google Cloud) selected (Male/Female as chosen above). ' +
+        'If it is not set up yet, free AI voice will be used automatically. ' +
         'AI ಸಹಜ ಧ್ವನಿ ಆಯ್ಕೆಯಾಗಿದೆ.';
     return;
   }
+  var freeNote = 'AI voice (free, like Zepto calls) — best natural voice on this phone, no setup needed. ' +
+    'ಉಚಿತ AI ಧ್ವನಿ — ಸೆಟಪ್ ಬೇಡ. ';
   var gender = normalizeVoiceGender(state.voiceGender);
-  if (gender === 'auto' || !('speechSynthesis' in window)) { note.textContent = base; return; }
+  if (gender === 'auto' || !('speechSynthesis' in window)) { note.textContent = freeNote + base; return; }
   var voices = window.speechSynthesis.getVoices() || [];
-  if (!voices.length) { note.textContent = base; return; }
+  if (!voices.length) { note.textContent = freeNote + base; return; }
   var found = [], missing = [];
   selectedLangs().forEach(function (l) {
     var speech = LANG_INFO[l].speech;
@@ -1086,7 +1111,7 @@ function refreshVoiceGenderNote() {
     parts.push('No labelled ' + label.toLowerCase() + ' voice for ' + missing.join(', ') +
       ' on this phone — best voice will be used.');
   }
-  note.textContent = base + ' ' + parts.join(' ');
+  note.textContent = freeNote + base + ' ' + parts.join(' ');
 }
 var VOICE_TEST_LINES = {
   en: 'Praise the Lord. This is the Calvary Bible reading voice.',
@@ -1153,7 +1178,7 @@ function speakPhoneItem(item, advance) {
   utter.lang = item.lang;
   var voice = pickVoice(item.lang);
   if (voice) utter.voice = voice;
-  utter.rate = (item.lang === 'en-IN' ? 0.98 : 0.92) * speechRate;
+  utter.rate = speechRate; /* default 0.9, user speed choice overrides */
   currentUtterance = utter;
   utter.onend = advance;
   utter.onerror = advance;
@@ -1287,8 +1312,8 @@ function setupReadAloud() {
       savePrefs();
       refreshVoiceGenderNote();
       toast(state.voiceEngine === 'ai'
-        ? 'Voice engine: AI natural voice · AI ಸಹಜ ಧ್ವನಿ'
-        : 'Voice engine: Phone voice · ಫೋನ್ ಧ್ವನಿ');
+        ? 'Voice engine: AI natural voice (Google Cloud) · AI ಸಹಜ ಧ್ವನಿ'
+        : 'Voice engine: AI voice (free, like Zepto calls) · ಉಚಿತ AI ಧ್ವನಿ');
     });
   }
   var genderSel = $('voiceGender');
@@ -1320,6 +1345,7 @@ function setupReadAloud() {
   var pauseBtn = $('pauseReadBtn');
   if (pauseBtn) pauseBtn.addEventListener('click', togglePauseReading);
   var speedSel = $('audioSpeed');
+  if (speedSel) speechRate = Number(speedSel.value) || 0.9;
   if (speedSel) speedSel.addEventListener('change', function () {
     speechRate = Number(speedSel.value) || 1;
     if (currentAudio) currentAudio.playbackRate = speechRate;
@@ -3176,5 +3202,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter };
 }
