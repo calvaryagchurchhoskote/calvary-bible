@@ -2205,13 +2205,15 @@ var CHURCH_INFO = {
   name: 'Calvary AG Church, Hoskote Malur',
   nameKn: 'ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ ಮಾಲೂರು',
   pastor: '',            /* e.g. 'Pastor Name' */
-  address: '',           /* full address with PIN */
+  address: 'M V Extension, Hoskote, Karnataka 562114',
+  addressKn: 'ಎಂ ವಿ ಎಕ್ಸ್ಟೆನ್ಶನ್, ಹೊಸಕೋಟೆ, ಕರ್ನಾಟಕ 562114',
   phone: '',             /* 10-digit mobile, e.g. '9876543210' */
   whatsapp: '',          /* 10-digit WhatsApp number (can be same as phone) */
   services: [
     /* { day: 'Sunday', dayKn: 'ಭಾನುವಾರ', time: '9:00 AM', title: 'Sunday Worship', titleKn: 'ಭಾನುವಾರ ಆರಾಧನೆ' } */
   ],
-  mapsQuery: 'Calvary AG Church Hoskote Malur'
+  mapsQuery: 'Calvary AG Church Hoskote Malur',
+  mapsUrl: 'https://maps.google.com/maps/place//data=!4m2!3m1!1s0x3bae0f81c6199bc1:0xfc561deef80ffb9b?entry=s&sa=X&ved=2ahUKEwjpvtvir-OYAxXvW2wGHXVPN7YQ4kB6BAgXEAA&hl=en'
 };
 
 /* EDIT: add real sermon notes here, newest first. The entry below is only
@@ -2251,8 +2253,8 @@ function toUpdate(v) { return v ? escHtml(v) : '<em>To be updated · ನವೀ�
 function renderChurch() {
   var el = $('churchSection'); if (!el) return;
   var info = CHURCH_INFO;
-  var maps = 'https://www.google.com/maps/search/?api=1&query=' +
-    encodeURIComponent(info.mapsQuery || info.name);
+  var maps = info.mapsUrl || ('https://www.google.com/maps/search/?api=1&query=' +
+    encodeURIComponent(info.mapsQuery || info.name));
   var services = (info.services && info.services.length)
     ? '<ul class="feature-list">' + info.services.map(function (sv) {
         return '<li><strong>' + escHtml(sv.day) + ' · <span lang="kn">' + escHtml(sv.dayKn || '') +
@@ -2266,7 +2268,8 @@ function renderChurch() {
     '<h3>⛪ ' + escHtml(info.name) + '</h3>' +
     '<p lang="kn">' + escHtml(info.nameKn) + '</p>' +
     '<p><strong>Pastor · <span lang="kn">ಪಾಸ್ಟರ್</span>:</strong> ' + toUpdate(info.pastor) + '</p>' +
-    '<p><strong>Address · <span lang="kn">ವಿಳಾಸ</span>:</strong> ' + toUpdate(info.address) + '</p>' +
+    '<p><strong>Address · <span lang="kn">ವಿಳಾಸ</span>:</strong> ' + toUpdate(info.address) +
+    (info.addressKn ? '<br><span lang="kn">' + escHtml(info.addressKn) + '</span>' : '') + '</p>' +
     '<h4>Service timings · <span lang="kn">ಆರಾಧನೆ ಸಮಯ</span></h4>' + services +
     '<div class="card-actions">' +
     '<a class="feature-link-btn" href="' + maps + '" target="_blank" rel="noopener">📍 Open in Google Maps · <span lang="kn">ನಕ್ಷೆ</span></a>' +
