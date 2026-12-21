@@ -6,9 +6,16 @@
  * Actions (POST JSON, sent as text/plain to avoid CORS preflight):
  *   sendOtp    {email}
  *   verifyOtp  {email, otp}                 -> {verificationToken}
- *   register   {name,mobile,email,address,age,baptism,baptismDate,
+ *   register   {name,mobile,email,address,age,dob,baptism,baptismDate,
  *               familyCount,familyNames,prayer,verificationToken}
- *   adminList  {password}                   -> {believers:[...]}
+ *   prayerRequest {name,mobile,email,request,share}
+ *   adminList  {password}                   -> {believers:[...], prayerRequests:[...]}
+ *
+ * UPDATE NOTE: after pasting a new version of this file, redeploy:
+ * Deploy > Manage deployments > edit (pencil) > Version: New version >
+ * Deploy. The /exec URL stays the same. New Sheet tabs/columns
+ * (PrayerRequests tab, Date of Birth column) are created automatically
+ * on the next request; existing rows are not changed.
  *
  * SETUP (once, in Apps Script editor):
  *   1. Change the placeholder inside setAdminPassword() below to a strong
@@ -28,7 +35,9 @@ var OTP_MAX_ATTEMPTS = 5;
 var TOKEN_EXPIRY_MS = 30 * 60 * 1000;    // 30 minutes
 
 var BELIEVER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Address', 'Age',
-  'Baptism', 'Baptism Date', 'Family Members', 'Family Names', 'Prayer Request'];
+  'Baptism', 'Baptism Date', 'Family Members', 'Family Names', 'Prayer Request',
+  'Date of Birth']; // Date of Birth appended at end: existing rows stay valid
+var PRAYER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Request', 'Share with Church'];
 var OTP_HEADERS = ['Email', 'OTP Hash', 'Created At', 'Expires At', 'Attempts', 'Last Sent At'];
 
 /* Run ONCE in the editor after replacing the placeholder, then delete the
@@ -58,6 +67,7 @@ function doPost(e) {
     if (action === 'sendOtp') return json_(sendOtp_(body));
     if (action === 'verifyOtp') return json_(verifyOtp_(body));
     if (action === 'register') return json_(register_(body));
+    if (action === 'prayerRequest') return json_(prayerRequest_(body));
     if (action === 'adminList') return json_(adminList_(body));
     return json_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
@@ -72,13 +82,24 @@ function json_(obj) {
 
 /* ---------------- sheets ---------------- */
 
+function ensureHeaders_(sheet, headers) {
+  if (sheet.getLastRow() === 0) { sheet.appendRow(headers); return; }
+  /* Add any missing header cells (e.g. new Date of Birth column) without
+     touching existing data rows. */
+  var current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+  headers.forEach(function (h, i) {
+    if (!String(current[i] || '').trim()) sheet.getRange(1, i + 1).setValue(h);
+  });
+}
 function ensureSheets_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var believers = ss.getSheetByName('Believers') || ss.insertSheet('Believers');
-  if (believers.getLastRow() === 0) believers.appendRow(BELIEVER_HEADERS);
+  ensureHeaders_(believers, BELIEVER_HEADERS);
   var otps = ss.getSheetByName('OTPs') || ss.insertSheet('OTPs');
-  if (otps.getLastRow() === 0) otps.appendRow(OTP_HEADERS);
-  return { believers: believers, otps: otps };
+  ensureHeaders_(otps, OTP_HEADERS);
+  var prayers = ss.getSheetByName('PrayerRequests') || ss.insertSheet('PrayerRequests');
+  ensureHeaders_(prayers, PRAYER_HEADERS);
+  return { believers: believers, otps: otps, prayers: prayers };
 }
 
 function secret_(key) {
@@ -223,6 +244,13 @@ function register_(body) {
   if (fam !== '' && (isNaN(fam) || fam < 1 || fam > 30)) {
     return { ok: false, error: 'Enter correct family members number.' };
   }
+  var dob = clip(body.dob, 10);
+  if (dob && !/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+    return { ok: false, error: 'Enter correct date of birth.' };
+  }
+  if (dob && new Date(dob + 'T00:00:00') > new Date()) {
+    return { ok: false, error: 'Date of birth cannot be in the future.' };
+  }
   var baptism = clip(body.baptism, 10);
   if (baptism && baptism !== 'Yes' && baptism !== 'No') baptism = '';
 
@@ -246,8 +274,31 @@ function register_(body) {
       new Date(), name, mobile, email,
       clip(body.address, 300), age, baptism,
       baptism === 'Yes' ? clip(body.baptismDate, 30) : '',
-      fam, clip(body.familyNames, 500), clip(body.prayer, 1000)
+      fam, clip(body.familyNames, 500), clip(body.prayer, 1000), dob
     ]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- prayer requests ---------------- */
+
+function prayerRequest_(body) {
+  var name = clip(body.name, 100);
+  var mobile = normMobile(body.mobile);
+  var email = cleanEmail(body.email);
+  var request = clip(body.request, 1000);
+  if (name.length < 2) return { ok: false, error: 'Enter your name.' };
+  if (!/^[6-9]\d{9}$/.test(mobile)) return { ok: false, error: 'Enter correct 10-digit mobile number.' };
+  if (email && !validEmail(email)) return { ok: false, error: 'Enter a correct email ID, or leave it empty.' };
+  if (request.length < 3) return { ok: false, error: 'Please write your prayer request.' };
+  var share = clip(body.share, 5) === 'No' ? 'No' : 'Yes';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheets = ensureSheets_();
+    sheets.prayers.appendRow([new Date(), name, mobile, email, request, share]);
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -279,9 +330,26 @@ function adminList_(body) {
         address: String(r[4] || ''), age: r[5] === '' ? '' : String(r[5]),
         baptism: String(r[6] || ''), baptismDate: String(r[7] || ''),
         familyCount: r[8] === '' ? '' : String(r[8]),
-        familyNames: String(r[9] || ''), prayer: String(r[10] || '')
+        familyNames: String(r[9] || ''), prayer: String(r[10] || ''),
+        dob: r[11] instanceof Date
+          ? Utilities.formatDate(r[11], Session.getScriptTimeZone(), 'yyyy-MM-dd')
+          : String(r[11] || '')
       };
     }).reverse(); // newest first
   }
-  return { ok: true, believers: believers };
+  var prayerRequests = [];
+  var pLast = sheets.prayers.getLastRow();
+  if (pLast >= 2) {
+    var pRows = sheets.prayers.getRange(2, 1, pLast - 1, PRAYER_HEADERS.length).getValues();
+    prayerRequests = pRows.map(function (r) {
+      return {
+        date: r[0] instanceof Date
+          ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
+          : String(r[0] || ''),
+        name: String(r[1] || ''), mobile: String(r[2] || ''), email: String(r[3] || ''),
+        request: String(r[4] || ''), share: String(r[5] || '')
+      };
+    }).reverse(); // newest first
+  }
+  return { ok: true, believers: believers, prayerRequests: prayerRequests };
 }
