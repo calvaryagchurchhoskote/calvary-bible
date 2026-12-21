@@ -268,7 +268,8 @@ function lsGet(key, fallback) {
   catch (e) { return fallback; }
 }
 function lsSet(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full/blocked */ }
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { return false; /* storage full/blocked */ }
 }
 
 function savePrefs() {
@@ -307,19 +308,25 @@ function writeChapterCache(bookId, chapter, data) {
     Object.keys(data.headings || {}).forEach(function (k) { mergedHeadings[k] = data.headings[k]; });
     data.headings = mergedHeadings;
   }
-  lsSet(chapterCacheKey(bookId, chapter), data);
-  /* keep at most ~60 cached chapters */
+  var saved = lsSet(chapterCacheKey(bookId, chapter), data);
+  /* Keep at most ~60 casually-opened cached chapters. Chapters of books
+     downloaded for offline reading are never pruned here. */
   try {
+    var downloads = lsGet('calvaryBible.downloads', {});
     var keys = [];
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (k && k.indexOf('calvary-bible-ch-') === 0) keys.push(k);
+      if (k && k.indexOf('calvary-bible-ch-') === 0) {
+        var bid = k.slice('calvary-bible-ch-'.length).split('-')[0];
+        if (!downloads[bid]) keys.push(k);
+      }
     }
     if (keys.length > 60) {
       keys.sort();
       keys.slice(0, keys.length - 60).forEach(function (k) { localStorage.removeItem(k); });
     }
   } catch (e) { /* ignore */ }
+  return saved;
 }
 
 function fetchJson(url) {
@@ -547,8 +554,8 @@ function scrollToVerse(n) {
 }
 
 var loadSeq = 0;
-function openChapter(bookId, chapter, verse) {
-  if (speechActive) stopReading();
+function openChapter(bookId, chapter, verse, opts) {
+  if (speechActive && !(opts && opts.keepAudio)) stopReading();
   state.bookId = bookId;
   state.chapter = chapter;
   state.verse = verse || null;
@@ -567,7 +574,7 @@ function openChapter(bookId, chapter, verse) {
     $('verses').innerHTML = '<p class="loading">Loading… · ಲೋಡ್ ಆಗುತ್ತಿದೆ…</p>';
   }
 
-  loadChapter(bookId, chapter).then(function (data) {
+  return loadChapter(bookId, chapter).then(function (data) {
     if (seq !== loadSeq) return;
     state.verses = data.verses;
     state.headings = data.headings;
@@ -897,6 +904,9 @@ function setupVoice() {
 
 var speechQueue = [];
 var speechActive = false;
+var speechPaused = false;
+var speechRate = 1;
+var speechOnDone = null;
 var currentUtterance = null; /* keep ref: iOS Safari GC bug */
 
 function pickVoice(lang) {
@@ -910,25 +920,45 @@ function pickVoice(lang) {
 
 function setSpeakingUI(speaking) {
   speechActive = speaking;
+  if (!speaking) speechPaused = false;
   $('stopReadBtn').hidden = !speaking;
+  var pauseBtn = $('pauseReadBtn');
+  if (pauseBtn) {
+    pauseBtn.hidden = !speaking;
+    pauseBtn.innerHTML = speechPaused ? '▶ Resume · <span lang="kn">ಮುಂದುವರಿಸಿ</span>'
+                                      : '⏸ Pause · <span lang="kn">ವಿರಾಮ</span>';
+  }
   $('readVerseBtn').disabled = speaking;
   $('readChapterBtn').disabled = speaking;
 }
 
 function stopReading() {
   speechQueue = [];
+  speechOnDone = null;
+  audioChapterMode = false;
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   setSpeakingUI(false);
 }
+function togglePauseReading() {
+  if (!('speechSynthesis' in window) || !speechActive) return;
+  if (speechPaused) { window.speechSynthesis.resume(); speechPaused = false; }
+  else { window.speechSynthesis.pause(); speechPaused = true; }
+  setSpeakingUI(true);
+}
 
 function speakNext() {
-  if (!speechQueue.length) { setSpeakingUI(false); return; }
+  if (!speechQueue.length) {
+    var done = speechOnDone; speechOnDone = null;
+    setSpeakingUI(false);
+    if (done) done();
+    return;
+  }
   var item = speechQueue.shift();
   var utter = new SpeechSynthesisUtterance(item.text);
   utter.lang = item.lang;
   var voice = pickVoice(item.lang);
   if (voice) utter.voice = voice;
-  utter.rate = item.lang === 'en-IN' ? 0.98 : 0.92;
+  utter.rate = (item.lang === 'en-IN' ? 0.98 : 0.92) * speechRate;
   currentUtterance = utter;
   var advanced = false;
   var advance = function () {
@@ -943,12 +973,15 @@ function speakNext() {
   if (window.speechSynthesis.paused) window.speechSynthesis.resume();
 }
 
-function speakItems(items) {
+function speakItems(items, opts) {
+  speechOnDone = (opts && opts.onDone) || null;
   if (!('speechSynthesis' in window)) {
+    speechOnDone = null;
     toast('Read aloud is not supported in this browser. ಓದುವ ಸೌಲಭ್ಯ ಇಲ್ಲ.');
     return;
   }
   if (!items.length) {
+    speechOnDone = null;
     toast('Nothing to read yet — wait for the chapter to load.');
     return;
   }
@@ -991,20 +1024,15 @@ function setupReadAloud() {
     scrollToVerse(n);
     speakItems(verseSpeechItems(v));
   });
-  $('readChapterBtn').addEventListener('click', function () {
-    if (!state.verses.length) { toast('Chapter is still loading…'); return; }
-    var b = book();
-    var items = [];
-    selectedLangs().forEach(function (lang) {
-      items.push({ text: b[lang] + ', ' + LANG_INFO[lang].chapterWord + ' ' + state.chapter,
-                   lang: LANG_INFO[lang].speech });
-    });
-    state.verses.forEach(function (v) {
-      verseSpeechItems(v).forEach(function (item) { items.push(item); });
-    });
-    speakItems(items);
-  });
+  $('readChapterBtn').addEventListener('click', function () { playChapterAudio(); });
   $('stopReadBtn').addEventListener('click', stopReading);
+  var pauseBtn = $('pauseReadBtn');
+  if (pauseBtn) pauseBtn.addEventListener('click', togglePauseReading);
+  var speedSel = $('audioSpeed');
+  if (speedSel) speedSel.addEventListener('change', function () {
+    speechRate = Number(speedSel.value) || 1;
+    toast('Reading speed ' + speedSel.value + '× (applies from next verse)');
+  });
 }
 
 /* ---------- install prompt ---------- */
@@ -1166,12 +1194,16 @@ function setupRegister() {
     }
     var age = $('regAge').value ? Number($('regAge').value) : '';
     if (age !== '' && (age < 1 || age > 120)) { regStatus('Enter correct age.', true); return; }
+    var dob = $('regDob') ? $('regDob').value : '';
+    if (dob && new Date(dob + 'T00:00:00') > new Date()) {
+      regStatus('Date of birth cannot be in the future. · ಜನ್ಮ ದಿನಾಂಕ ಪರಿಶೀಲಿಸಿ.', true); return;
+    }
     var fam = $('regFamilyCount').value ? Number($('regFamilyCount').value) : '';
     if (fam !== '' && (fam < 1 || fam > 30)) { regStatus('Enter correct family members number.', true); return; }
     setRegBusy(true); regStatus('Submitting registration… · ನೋಂದಾಯಿಸಲಾಗುತ್ತಿದೆ…');
     registerApi({
       action: 'register', name: name, mobile: mobile, email: email,
-      address: $('regAddress').value.trim(), age: age,
+      address: $('regAddress').value.trim(), age: age, dob: dob,
       baptism: $('regBaptism').value, baptismDate: $('regBaptismDate').value.trim(),
       familyCount: fam, familyNames: $('regFamilyNames').value.trim(),
       prayer: $('regPrayer').value.trim(), verificationToken: regState.token
@@ -1306,7 +1338,7 @@ function showView(name, skipScroll) {
     btn.classList.toggle('is-active', btn.getAttribute('data-view') === name);
   });
   if (name === 'plan') renderPlans();
-  if (name === 'more') { renderProgress(); renderSaved(); }
+  if (name === 'more') { renderProgress(); renderSaved(); renderFeatures(); }
   if (!skipScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function openRegister() {
@@ -1335,6 +1367,15 @@ function setupViews() {
   });
   document.querySelectorAll('[data-goto]').forEach(function (btn) {
     btn.addEventListener('click', function () { showView(btn.getAttribute('data-goto')); });
+  });
+  document.querySelectorAll('[data-more-target]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      showView('more', true);
+      var target = $(btn.getAttribute('data-more-target'));
+      if (target) requestAnimationFrame(function () {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
   });
   var reg = $('homeRegister');
   if (reg) reg.addEventListener('click', openRegister);
@@ -1415,6 +1456,10 @@ function verseActions(v, marks) {
     renderVerses(); scrollToVerse(v.n);
   });
   btn('🔊 Read · ಓದಿ', false, function () { speakItems(verseSpeechItems(v)); });
+  btn('🖼 Image · ಚಿತ್ರ', false, function () {
+    shareVerseImage({ bookId: state.bookId, chapter: state.chapter, verse: v.n,
+                      en: v.en, kn: v.kn, te: v.te, ta: v.ta });
+  });
   return bar;
 }
 
@@ -1528,21 +1573,28 @@ function setupHome() {
       copyText(dailyText()).then(function () { toast('Copied — paste to share ✓'); });
     }
   });
+  $('dailyImage').addEventListener('click', function () {
+    if (!dailyVerse) { toast('Verse is still loading…'); return; }
+    shareVerseImage(dailyVerse);
+  });
 
-  var prayerEn = 'Lord Jesus, thank You for this new day. Guide my steps, fill my heart with Your peace, ' +
-    'help me love others, and keep my family safe. In Jesus’ name, Amen.';
-  var prayerKn = 'ಕರ್ತನಾದ ಯೇಸುವೇ, ಈ ಹೊಸ ದಿನಕ್ಕಾಗಿ ಧನ್ಯವಾದ. ನನ್ನ ಹೆಜ್ಜೆಗಳನ್ನು ನಡೆಸಿರಿ, ನನ್ನ ಹೃದಯವನ್ನು ನಿಮ್ಮ ಶಾಂತಿಯಿಂದ ತುಂಬಿರಿ, ' +
-    'ಇತರರನ್ನು ಪ್ರೀತಿಸಲು ಸಹಾಯ ಮಾಡಿರಿ, ನನ್ನ ಕುಟುಂಬವನ್ನು ಕಾಪಾಡಿರಿ. ಯೇಸುವಿನ ಹೆಸರಿನಲ್ಲಿ, ಆಮೆನ್.';
-  $('prayerEn').textContent = prayerEn;
-  $('prayerKn').textContent = prayerKn;
+  renderDailyPrayer();
   $('prayerStart').addEventListener('click', function () {
     $('prayerBody').hidden = false;
     $('prayerBody').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   $('prayerRead').addEventListener('click', function () {
-    speakItems([{ text: prayerEn, lang: 'en-IN' }, { text: prayerKn, lang: 'kn-IN' }]);
+    var dp = todaysPrayer();
+    speakItems([{ text: dp.morningEn, lang: 'en-IN' }, { text: dp.morningKn, lang: 'kn-IN' }]);
   });
-  $('prayerVerse').addEventListener('click', function () { openRef('PSA', 5, 3); });
+  $('eveningPrayerRead').addEventListener('click', function () {
+    var dp = todaysPrayer();
+    speakItems([{ text: dp.eveningEn, lang: 'en-IN' }, { text: dp.eveningKn, lang: 'kn-IN' }]);
+  });
+  $('prayerVerse').addEventListener('click', function () {
+    var dp = todaysPrayer();
+    if (dp.bookId) openRef(dp.bookId, dp.chapter, dp.verse);
+  });
 }
 
 /* reading plans */
@@ -1881,9 +1933,797 @@ function setupReaderChrome() {
   $('floatPrev').addEventListener('click', function () { stepChapter(-1); });
   $('floatNext').addEventListener('click', function () { stepChapter(1); });
   $('floatListen').addEventListener('click', function () {
-    if (speechActive) { stopReading(); return; }
+    if (speechActive) { togglePauseReading(); return; }
     $('readChapterBtn').click();
   });
+}
+
+
+
+/* Daily prayers + kids stories (original content, EN + KN) */
+// Calvary Bible app (Calvary AG Church, Hoskote Malur) - draft content data.
+// Original prayers and original retellings for children, in English and Kannada.
+// Parent to integrate; this file only declares the two data arrays below.
+
+var DAILY_PRAYERS = [
+  {
+    titleEn: 'Thanksgiving',
+    titleKn: 'ಕೃತಜ್ಞತಾಸ್ತುತಿ',
+    morningEn: 'Lord, thank You for waking me to a new day and for Your mercy that never ends. Fill my heart with praise today, and help me notice Your goodness in every small moment.',
+    morningKn: 'ಕರ್ತನೇ, ಹೊಸ ದಿನಕ್ಕೆ ನನ್ನನ್ನು ಎಬ್ಬಿಸಿದ್ದಕ್ಕಾಗಿ ಮತ್ತು ಎಂದಿಗೂ ಕೊನೆಗೊಳ್ಳದ ನಿನ್ನ ಕರುಣೆಗಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ಇಂದು ನನ್ನ ಹೃದಯವನ್ನು ಸ್ತುತಿಯಿಂದ ತುಂಬು, ಪ್ರತಿಯೊಂದು ಸಣ್ಣ ಕ್ಷಣದಲ್ಲಿಯೂ ನಿನ್ನ ಒಳ್ಳೆಯತನವನ್ನು ಗುರುತಿಸಲು ನನಗೆ ಸಹಾಯ ಮಾಡು.',
+    eveningEn: 'Father, thank You for carrying me through this day and for every blessing I received. I place my worries in Your hands and rest tonight with a grateful heart.',
+    eveningKn: 'ತಂದೆಯೇ, ಈ ದಿನ ಪೂರ್ತಿ ನನ್ನನ್ನು ಕಾಪಾಡಿದ್ದಕ್ಕಾಗಿ ಮತ್ತು ನಾನು ಪಡೆದ ಪ್ರತಿಯೊಂದು ಆಶೀರ್ವಾದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ನನ್ನ ಚಿಂತೆಗಳನ್ನು ನಿನ್ನ ಕೈಗಳಲ್ಲಿ ಇಟ್ಟು, ಕೃತಜ್ಞತೆಯ ಹೃದಯದಿಂದ ಈ ರಾತ್ರಿ ವಿಶ್ರಾಂತಿ ಪಡೆಯುತ್ತೇನೆ.',
+    refEn: 'Psalm 5:3',
+    refKn: 'ಕೀರ್ತನೆಗಳು 5:3'
+  },
+  {
+    titleEn: 'Family',
+    titleKn: 'ಕುಟುಂಬ',
+    morningEn: 'Lord, bless my family today with love, unity and good health. Help us speak kind words, forgive quickly and care for one another in all we do.',
+    morningKn: 'ಕರ್ತನೇ, ಇಂದು ನನ್ನ ಕುಟುಂಬವನ್ನು ಪ್ರೀತಿ, ಐಕ್ಯತೆ ಮತ್ತು ಉತ್ತಮ ಆರೋಗ್ಯದಿಂದ ಆಶೀರ್ವದಿಸು. ನಾವು ಕರುಣೆಯ ಮಾತುಗಳನ್ನು ಆಡುವಂತೆಯೂ, ಬೇಗ ಕ್ಷಮಿಸುವಂತೆಯೂ ಮತ್ತು ಎಲ್ಲಾ ಕೆಲಸಗಳಲ್ಲಿ ಒಬ್ಬರನ್ನೊಬ್ಬರು ಕಾಳಜಿ ವಹಿಸುವಂತೆಯೂ ಸಹಾಯ ಮಾಡು.',
+    eveningEn: 'Father, thank You for the gift of my family and for keeping us safe today. Heal any hurt among us, and let Your peace fill our home tonight.',
+    eveningKn: 'ತಂದೆಯೇ, ನನ್ನ ಕುಟುಂಬ ಎಂಬ ವರಕ್ಕಾಗಿ ಮತ್ತು ಇಂದು ನಮ್ಮನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಕಾಪಾಡಿದ್ದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ನಮ್ಮ ನಡುವೆ ಇರುವ ಯಾವುದೇ ನೋವನ್ನು ಗುಣಪಡಿಸು, ಈ ರಾತ್ರಿ ನಿನ್ನ ಸಮಾಧಾನ ನಮ್ಮ ಮನೆಯನ್ನು ತುಂಬಲಿ.',
+    refEn: 'Joshua 24:15',
+    refKn: 'ಯೆಹೋಶುವ 24:15'
+  },
+  {
+    titleEn: 'Work and Studies',
+    titleKn: 'ಕೆಲಸ ಮತ್ತು ಓದು',
+    morningEn: 'Lord, guide my hands and my mind in my work and studies today. Give me wisdom, honesty and strength to do everything well as unto You.',
+    morningKn: 'ಕರ್ತನೇ, ಇಂದು ನನ್ನ ಕೆಲಸ ಮತ್ತು ಓದಿನಲ್ಲಿ ನನ್ನ ಕೈಗಳನ್ನೂ ಮನಸ್ಸನ್ನೂ ನಡೆಸು. ಎಲ್ಲವನ್ನೂ ನಿನಗಾಗಿ ಮಾಡುವಂತೆ ಚೆನ್ನಾಗಿ ಮಾಡಲು ನನಗೆ ಜ್ಞಾನ, ಪ್ರಾಮಾಣಿಕತೆ ಮತ್ತು ಶಕ್ತಿಯನ್ನು ಕೊಡು.',
+    eveningEn: 'Father, thank You for helping me through the tasks of this day. Teach me from my mistakes, refresh my mind, and prepare me for tomorrow.',
+    eveningKn: 'ತಂದೆಯೇ, ಈ ದಿನದ ಕೆಲಸಗಳಲ್ಲಿ ನನಗೆ ಸಹಾಯ ಮಾಡಿದ್ದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ನನ್ನ ತಪ್ಪುಗಳಿಂದ ನನಗೆ ಕಲಿಸು, ನನ್ನ ಮನಸ್ಸನ್ನು ಚೈತನ್ಯಗೊಳಿಸು ಮತ್ತು ನಾಳೆಗಾಗಿ ನನ್ನನ್ನು ಸಿದ್ಧಪಡಿಸು.',
+    refEn: 'Colossians 3:23',
+    refKn: 'ಕೊಲೊಸ್ಸೆಯರಿಗೆ 3:23'
+  },
+  {
+    titleEn: 'Health and Healing',
+    titleKn: 'ಆರೋಗ್ಯ ಮತ್ತು ಗುಣಪಡಿಸುವಿಕೆ',
+    morningEn: 'Lord Jesus, You are our healer, so please touch my body and renew my strength today. Bless those who are sick, and give wisdom to doctors and caregivers.',
+    morningKn: 'ಕರ್ತನಾದ ಯೇಸುವೇ, ನೀನೇ ನಮ್ಮ ಗುಣಪಡಿಸುವವನು, ದಯವಿಟ್ಟು ಇಂದು ನನ್ನ ದೇಹವನ್ನು ಸ್ಪರ್ಶಿಸಿ ನನ್ನ ಶಕ್ತಿಯನ್ನು ನವೀಕರಿಸು. ಅಸ್ವಸ್ಥರಾಗಿರುವವರನ್ನು ಆಶೀರ್ವದಿಸು, ವೈದ್ಯರಿಗೆ ಮತ್ತು ಆರೈಕೆ ಮಾಡುವವರಿಗೆ ಜ್ಞಾನವನ್ನು ಕೊಡು.',
+    eveningEn: 'Father, thank You for sustaining me today; please bring healing and rest to my body tonight. Comfort everyone in pain, and let them feel Your loving presence near them.',
+    eveningKn: 'ತಂದೆಯೇ, ಇಂದು ನನ್ನನ್ನು ಕಾಪಾಡಿದ್ದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ; ಈ ರಾತ್ರಿ ನನ್ನ ದೇಹಕ್ಕೆ ಗುಣಪಡಿಸುವಿಕೆಯನ್ನೂ ವಿಶ್ರಾಂತಿಯನ್ನೂ ದಯಪಾಲಿಸು. ನೋವಿನಲ್ಲಿರುವ ಎಲ್ಲರನ್ನೂ ಸಂತೈಸು, ನಿನ್ನ ಪ್ರೀತಿಯ ಸಾನ್ನಿಧ್ಯ ಅವರ ಹತ್ತಿರ ಇರುವುದನ್ನು ಅವರು ಅನುಭವಿಸಲಿ.',
+    refEn: 'Isaiah 41:10',
+    refKn: 'ಯೆಶಾಯ 41:10'
+  },
+  {
+    titleEn: 'Peace in Anxiety',
+    titleKn: 'ಚಿಂತೆಯಲ್ಲಿ ಸಮಾಧಾನ',
+    morningEn: 'Lord, when my heart feels anxious, remind me that You are with me. Fill my mind with Your peace, and help me trust You one step at a time today.',
+    morningKn: 'ಕರ್ತನೇ, ನನ್ನ ಹೃದಯ ಚಿಂತೆಯಿಂದ ತುಂಬಿದಾಗ ನೀನು ನನ್ನೊಂದಿಗಿದ್ದೀಯೆ ಎಂದು ನನಗೆ ನೆನಪಿಸು. ನಿನ್ನ ಸಮಾಧಾನದಿಂದ ನನ್ನ ಮನಸ್ಸನ್ನು ತುಂಬು, ಇಂದು ಒಂದೊಂದೇ ಹೆಜ್ಜೆಯಾಗಿ ನಿನ್ನಲ್ಲಿ ಭರವಸೆಯಿಡಲು ನನಗೆ ಸಹಾಯ ಮಾಡು.',
+    eveningEn: 'Father, I give You every worry that I carried today. Quiet my thoughts tonight, and let me sleep in the safety of Your love.',
+    eveningKn: 'ತಂದೆಯೇ, ಇಂದು ನಾನು ಹೊತ್ತುಕೊಂಡ ಪ್ರತಿಯೊಂದು ಚಿಂತೆಯನ್ನೂ ನಿನಗೆ ಒಪ್ಪಿಸುತ್ತೇನೆ. ಈ ರಾತ್ರಿ ನನ್ನ ಆಲೋಚನೆಗಳನ್ನು ಶಾಂತಗೊಳಿಸು, ನಿನ್ನ ಪ್ರೀತಿಯ ಸುರಕ್ಷತೆಯಲ್ಲಿ ನಾನು ಮಲಗುವಂತೆ ಮಾಡು.',
+    refEn: 'Philippians 4:6-7',
+    refKn: 'ಫಿಲಿಪ್ಪಿಯರಿಗೆ 4:6-7'
+  },
+  {
+    titleEn: 'Guidance',
+    titleKn: 'ಮಾರ್ಗದರ್ಶನ',
+    morningEn: 'Lord, show me the right path today and help me make wise decisions. Close doors that are not from You, and give me courage to follow where You lead.',
+    morningKn: 'ಕರ್ತನೇ, ಇಂದು ನನಗೆ ಸರಿಯಾದ ಮಾರ್ಗವನ್ನು ತೋರಿಸು ಮತ್ತು ಜ್ಞಾನದಿಂದ ನಿರ್ಧಾರಗಳನ್ನು ತೆಗೆದುಕೊಳ್ಳಲು ಸಹಾಯ ಮಾಡು. ನಿನ್ನಿಂದಲ್ಲದ ಬಾಗಿಲುಗಳನ್ನು ಮುಚ್ಚು, ನೀನು ನಡೆಸುವ ಕಡೆಗೆ ಹೋಗಲು ನನಗೆ ಧೈರ್ಯವನ್ನು ಕೊಡು.',
+    eveningEn: 'Father, thank You for guiding me today, even when I could not see the full way. Speak to my heart tonight, and prepare my steps for tomorrow.',
+    eveningKn: 'ತಂದೆಯೇ, ಪೂರ್ಣ ಮಾರ್ಗ ನನಗೆ ಕಾಣದಿದ್ದಾಗಲೂ ಇಂದು ನನ್ನನ್ನು ನಡೆಸಿದ್ದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ಈ ರಾತ್ರಿ ನನ್ನ ಹೃದಯಕ್ಕೆ ಮಾತನಾಡು, ನಾಳೆಗಾಗಿ ನನ್ನ ಹೆಜ್ಜೆಗಳನ್ನು ಸಿದ್ಧಪಡಿಸು.',
+    refEn: 'Proverbs 3:5-6',
+    refKn: 'ಜ್ಞಾನೋಕ್ತಿಗಳು 3:5-6'
+  },
+  {
+    titleEn: 'Forgiveness',
+    titleKn: 'ಕ್ಷಮೆ',
+    morningEn: 'Lord, forgive my sins and cleanse my heart this morning. Help me forgive those who have hurt me, just as You have forgiven me.',
+    morningKn: 'ಕರ್ತನೇ, ಈ ಬೆಳಿಗ್ಗೆ ನನ್ನ ಪಾಪಗಳನ್ನು ಕ್ಷಮಿಸಿ ನನ್ನ ಹೃದಯವನ್ನು ಶುದ್ಧಗೊಳಿಸು. ನೀನು ನನ್ನನ್ನು ಕ್ಷಮಿಸಿದಂತೆಯೇ, ನನ್ನನ್ನು ನೋಯಿಸಿದವರನ್ನು ಕ್ಷಮಿಸಲು ನನಗೆ ಸಹಾಯ ಮಾಡು.',
+    eveningEn: 'Father, I confess where I failed today and receive Your mercy with thanks. Heal broken relationships, and let me rest free from guilt and bitterness.',
+    eveningKn: 'ತಂದೆಯೇ, ಇಂದು ನಾನು ಎಲ್ಲಿ ತಪ್ಪಿದೆನೋ ಅದನ್ನು ಒಪ್ಪಿಕೊಳ್ಳುತ್ತೇನೆ ಮತ್ತು ನಿನ್ನ ಕರುಣೆಯನ್ನು ಕೃತಜ್ಞತೆಯಿಂದ ಸ್ವೀಕರಿಸುತ್ತೇನೆ. ಮುರಿದ ಸಂಬಂಧಗಳನ್ನು ಗುಣಪಡಿಸು, ಅಪರಾಧ ಭಾವನೆ ಮತ್ತು ಕಹಿತನದಿಂದ ಬಿಡುಗಡೆ ಹೊಂದಿ ವಿಶ್ರಾಂತಿ ಪಡೆಯುವಂತೆ ಮಾಡು.',
+    refEn: '1 John 1:9',
+    refKn: '1 ಯೋಹಾನ 1:9'
+  },
+  {
+    titleEn: 'Our Church',
+    titleKn: 'ನಮ್ಮ ಸಭೆ',
+    morningEn: 'Lord, bless Calvary AG Church and every family that gathers there. Anoint our pastors and leaders, and use our church to bring Your love to Hoskote and Malur.',
+    morningKn: 'ಕರ್ತನೇ, ಕಲ್ವರಿ ಎ.ಜಿ. ಸಭೆಯನ್ನೂ ಅಲ್ಲಿ ಸೇರುವ ಪ್ರತಿಯೊಂದು ಕುಟುಂಬವನ್ನೂ ಆಶೀರ್ವದಿಸು. ನಮ್ಮ ಪಾದ್ರಿಗಳನ್ನೂ ನಾಯಕರನ್ನೂ ಅಭಿಷೇಕಿಸು, ಹೊಸಕೋಟೆ ಮತ್ತು ಮಾಲೂರಿಗೆ ನಿನ್ನ ಪ್ರೀತಿಯನ್ನು ತಲುಪಿಸಲು ನಮ್ಮ ಸಭೆಯನ್ನು ಬಳಸು.',
+    eveningEn: 'Father, thank You for our church family and for everyone who serves faithfully. Keep us united in love, and bless every home represented in our fellowship tonight.',
+    eveningKn: 'ತಂದೆಯೇ, ನಮ್ಮ ಸಭಾ ಕುಟುಂಬಕ್ಕಾಗಿ ಮತ್ತು ನಂಬಿಕೆಯಿಂದ ಸೇವೆ ಮಾಡುವ ಎಲ್ಲರಿಗಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ನಮ್ಮನ್ನು ಪ್ರೀತಿಯಲ್ಲಿ ಒಗ್ಗಟ್ಟಾಗಿ ಕಾಪಾಡು, ಈ ರಾತ್ರಿ ನಮ್ಮ ಸಹಭಾಗಿತ್ವದಲ್ಲಿರುವ ಪ್ರತಿಯೊಂದು ಮನೆಯನ್ನೂ ಆಶೀರ್ವದಿಸು.',
+    refEn: 'Acts 2:42',
+    refKn: 'ಅಪೊಸ್ತಲರ ಕೃತ್ಯಗಳು 2:42'
+  },
+  {
+    titleEn: 'Children',
+    titleKn: 'ಮಕ್ಕಳು',
+    morningEn: 'Lord, bless our children today at home, at school and wherever they go. Protect them, help them learn well, and grow their hearts to love You.',
+    morningKn: 'ಕರ್ತನೇ, ಇಂದು ಮನೆಯಲ್ಲಿ, ಶಾಲೆಯಲ್ಲಿ ಮತ್ತು ಅವರು ಹೋಗುವ ಎಲ್ಲೆಡೆಯೂ ನಮ್ಮ ಮಕ್ಕಳನ್ನು ಆಶೀರ್ವದಿಸು. ಅವರನ್ನು ಕಾಪಾಡು, ಅವರು ಚೆನ್ನಾಗಿ ಕಲಿಯಲು ಸಹಾಯ ಮಾಡು, ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುವಂತೆ ಅವರ ಹೃದಯಗಳನ್ನು ಬೆಳೆಸು.',
+    eveningEn: 'Father, thank You for our children and for keeping them safe today. Give them peaceful sleep, sweet dreams, and a bright new day tomorrow.',
+    eveningKn: 'ತಂದೆಯೇ, ನಮ್ಮ ಮಕ್ಕಳಿಗಾಗಿ ಮತ್ತು ಇಂದು ಅವರನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಕಾಪಾಡಿದ್ದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ಅವರಿಗೆ ಶಾಂತಿಯ ನಿದ್ರೆ, ಒಳ್ಳೆಯ ಕನಸುಗಳು ಮತ್ತು ನಾಳೆ ಪ್ರಕಾಶಮಾನವಾದ ಹೊಸ ದಿನವನ್ನು ಕೊಡು.',
+    refEn: 'Psalm 127:3',
+    refKn: 'ಕೀರ್ತನೆಗಳು 127:3'
+  },
+  {
+    titleEn: 'Provision',
+    titleKn: 'ದೇವರ ಒದಗಿಸುವಿಕೆ',
+    morningEn: 'Lord, You know every need of my family, so I trust You to provide today. Open right doors for work and income, and teach me to be content and generous.',
+    morningKn: 'ಕರ್ತನೇ, ನನ್ನ ಕುಟುಂಬದ ಪ್ರತಿಯೊಂದು ಅಗತ್ಯವೂ ನಿನಗೆ ತಿಳಿದಿದೆ, ಆದ್ದರಿಂದ ಇಂದು ನೀನು ಒದಗಿಸುವೆ ಎಂದು ನಂಬುತ್ತೇನೆ. ಕೆಲಸ ಮತ್ತು ಆದಾಯಕ್ಕಾಗಿ ಸರಿಯಾದ ಬಾಗಿಲುಗಳನ್ನು ತೆರೆ, ತೃಪ್ತಿಯಿಂದ ಮತ್ತು ಉದಾರತೆಯಿಂದ ಇರಲು ನನಗೆ ಕಲಿಸು.',
+    eveningEn: 'Father, thank You for the food, shelter and help You gave us today. For every need still ahead, I trust Your faithful provision and rest without fear.',
+    eveningKn: 'ತಂದೆಯೇ, ಇಂದು ನೀನು ನಮಗೆ ಕೊಟ್ಟ ಆಹಾರ, ಆಶ್ರಯ ಮತ್ತು ಸಹಾಯಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ಇನ್ನೂ ಮುಂದಿರುವ ಪ್ರತಿಯೊಂದು ಅಗತ್ಯಕ್ಕಾಗಿಯೂ ನಿನ್ನ ನಂಬಿಗಸ್ತ ಒದಗಿಸುವಿಕೆಯನ್ನು ನಂಬಿ ಭಯವಿಲ್ಲದೆ ವಿಶ್ರಾಂತಿ ಪಡೆಯುತ್ತೇನೆ.',
+    refEn: 'Philippians 4:19',
+    refKn: 'ಫಿಲಿಪ್ಪಿಯರಿಗೆ 4:19'
+  },
+  {
+    titleEn: 'Protection',
+    titleKn: 'ಸಂರಕ್ಷಣೆ',
+    morningEn: 'Lord, cover me and my family with Your protection as we go out today. Guard us on the road, at work and at school, and keep us from every harm.',
+    morningKn: 'ಕರ್ತನೇ, ಇಂದು ನಾವು ಹೊರಗೆ ಹೋಗುವಾಗ ನನ್ನನ್ನೂ ನನ್ನ ಕುಟುಂಬವನ್ನೂ ನಿನ್ನ ಸಂರಕ್ಷಣೆಯಿಂದ ಮುಚ್ಚು. ರಸ್ತೆಯಲ್ಲಿ, ಕೆಲಸದಲ್ಲಿ ಮತ್ತು ಶಾಲೆಯಲ್ಲಿ ನಮ್ಮನ್ನು ಕಾಪಾಡು, ಪ್ರತಿಯೊಂದು ಕೇಡಿನಿಂದ ನಮ್ಮನ್ನು ರಕ್ಷಿಸು.',
+    eveningEn: 'Father, thank You for keeping us safe through this day. Watch over our home tonight, and let Your angels guard us while we sleep.',
+    eveningKn: 'ತಂದೆಯೇ, ಈ ದಿನ ಪೂರ್ತಿ ನಮ್ಮನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಕಾಪಾಡಿದ್ದಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ಈ ರಾತ್ರಿ ನಮ್ಮ ಮನೆಯನ್ನು ಕಾಯಿ, ನಾವು ಮಲಗಿರುವಾಗ ನಿನ್ನ ದೂತರು ನಮ್ಮನ್ನು ಕಾಪಾಡಲಿ.',
+    refEn: 'Psalm 121:7-8',
+    refKn: 'ಕೀರ್ತನೆಗಳು 121:7-8'
+  },
+  {
+    titleEn: 'Revival',
+    titleKn: 'ಆತ್ಮಿಕ ಜಾಗೃತಿ',
+    morningEn: 'Holy Spirit, stir my heart afresh today and renew my love for Jesus. Fill our church with prayer, holiness and a hunger for Your Word.',
+    morningKn: 'ಪವಿತ್ರಾತ್ಮನೇ, ಇಂದು ನನ್ನ ಹೃದಯವನ್ನು ಹೊಸದಾಗಿ ಚೇತನಗೊಳಿಸು ಮತ್ತು ಯೇಸುವಿನ ಮೇಲಿನ ನನ್ನ ಪ್ರೀತಿಯನ್ನು ನವೀಕರಿಸು. ನಮ್ಮ ಸಭೆಯನ್ನು ಪ್ರಾರ್ಥನೆ, ಪರಿಶುದ್ಧತೆ ಮತ್ತು ನಿನ್ನ ವಾಕ್ಯದ ಹಸಿವಿನಿಂದ ತುಂಬು.',
+    eveningEn: 'Father, thank You for every heart You touched today. Continue Your work in our families and town, and bring many people to know Your saving love.',
+    eveningKn: 'ತಂದೆಯೇ, ಇಂದು ನೀನು ಸ್ಪರ್ಶಿಸಿದ ಪ್ರತಿಯೊಂದು ಹೃದಯಕ್ಕಾಗಿಯೂ ನಿನಗೆ ಸ್ತೋತ್ರ. ನಮ್ಮ ಕುಟುಂಬಗಳಲ್ಲಿ ಮತ್ತು ಪಟ್ಟಣದಲ್ಲಿ ನಿನ್ನ ಕೆಲಸವನ್ನು ಮುಂದುವರಿಸು, ಅನೇಕ ಜನರು ನಿನ್ನ ರಕ್ಷಣೆಯ ಪ್ರೀತಿಯನ್ನು ತಿಳಿದುಕೊಳ್ಳುವಂತೆ ಮಾಡು.',
+    refEn: 'Habakkuk 3:2',
+    refKn: 'ಹಬಕ್ಕೂಕ 3:2'
+  },
+  {
+    titleEn: 'Gratitude for Small Blessings',
+    titleKn: 'ಸಣ್ಣ ಆಶೀರ್ವಾದಗಳಿಗಾಗಿ ಕೃತಜ್ಞತೆ',
+    morningEn: 'Lord, thank You for the small blessings I often overlook, like food, friends and a new morning. Open my eyes today to see Your kindness everywhere.',
+    morningKn: 'ಕರ್ತನೇ, ಆಹಾರ, ಸ್ನೇಹಿತರು ಮತ್ತು ಹೊಸ ಬೆಳಿಗ್ಗೆ ಮುಂತಾದ, ನಾನು ಆಗಾಗ್ಗೆ ಗಮನಿಸದ ಸಣ್ಣ ಆಶೀರ್ವಾದಗಳಿಗಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ. ಇಂದು ಎಲ್ಲೆಡೆಯೂ ನಿನ್ನ ಕರುಣೆಯನ್ನು ಕಾಣುವಂತೆ ನನ್ನ ಕಣ್ಣುಗಳನ್ನು ತೆರೆ.',
+    eveningEn: 'Father, as I look back on today, I thank You for each person and moment that blessed me. Help me share that gratitude with others tomorrow.',
+    eveningKn: 'ತಂದೆಯೇ, ಇಂದಿನ ದಿನವನ್ನು ಹಿಂತಿರುಗಿ ನೋಡುವಾಗ, ನನ್ನನ್ನು ಆಶೀರ್ವದಿಸಿದ ಪ್ರತಿಯೊಬ್ಬ ವ್ಯಕ್ತಿಗಾಗಿಯೂ ಪ್ರತಿಯೊಂದು ಕ್ಷಣಕ್ಕಾಗಿಯೂ ನಿನಗೆ ಸ್ತೋತ್ರ. ನಾಳೆ ಆ ಕೃತಜ್ಞತೆಯನ್ನು ಇತರರೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಲು ನನಗೆ ಸಹಾಯ ಮಾಡು.',
+    refEn: '1 Thessalonians 5:18',
+    refKn: '1 ಥೆಸಲೋನಿಕದವರಿಗೆ 5:18'
+  },
+  {
+    titleEn: 'Rest',
+    titleKn: 'ವಿಶ್ರಾಂತಿ',
+    morningEn: 'Lord Jesus, I come to You tired and in need of Your rest. Refresh my soul today, and teach me to walk at Your pace, not in hurry and fear.',
+    morningKn: 'ಕರ್ತನಾದ ಯೇಸುವೇ, ದಣಿವಿನಿಂದ ನಿನ್ನ ವಿಶ್ರಾಂತಿಯನ್ನು ಬಯಸಿ ನಿನ್ನ ಬಳಿಗೆ ಬರುತ್ತೇನೆ. ಇಂದು ನನ್ನ ಆತ್ಮವನ್ನು ಚೈತನ್ಯಗೊಳಿಸು, ಆತುರ ಮತ್ತು ಭಯದಿಂದಲ್ಲದೆ ನಿನ್ನ ಹೆಜ್ಜೆಯ ವೇಗದಲ್ಲಿ ನಡೆಯಲು ನನಗೆ ಕಲಿಸು.',
+    eveningEn: 'Father, thank You for this day; now I lay down every burden at Your feet. Give me deep, peaceful sleep, and wake me tomorrow renewed in body and spirit.',
+    eveningKn: 'ತಂದೆಯೇ, ಈ ದಿನಕ್ಕಾಗಿ ನಿನಗೆ ಸ್ತೋತ್ರ; ಈಗ ಪ್ರತಿಯೊಂದು ಭಾರವನ್ನೂ ನಿನ್ನ ಪಾದಗಳ ಬಳಿ ಇಡುತ್ತೇನೆ. ನನಗೆ ಆಳವಾದ, ಶಾಂತಿಯ ನಿದ್ರೆಯನ್ನು ಕೊಡು, ನಾಳೆ ದೇಹದಲ್ಲಿಯೂ ಆತ್ಮದಲ್ಲಿಯೂ ನವೀಕರಣಗೊಂಡು ಎಚ್ಚರಗೊಳ್ಳುವಂತೆ ಮಾಡು.',
+    refEn: 'Matthew 11:28',
+    refKn: 'ಮತ್ತಾಯ 11:28'
+  }
+];
+
+var KIDS_STORIES = [
+  {
+    id: 'creation',
+    titleEn: 'God Made the World',
+    titleKn: 'ದೇವರು ಲೋಕವನ್ನು ಸೃಷ್ಟಿಸಿದನು',
+    refEn: 'Genesis 1',
+    refKn: 'ಆದಿಕಾಂಡ 1',
+    storyEn: 'In the beginning, God made the heavens and the earth. He made light, sky, land and seas, and filled them with plants, animals, birds and fish. Then God made people in His own image and loved them very much. God saw that everything He made was good, and He rested on the seventh day.',
+    storyKn: 'ಆರಂಭದಲ್ಲಿ ದೇವರು ಆಕಾಶವನ್ನೂ ಭೂಮಿಯನ್ನೂ ಸೃಷ್ಟಿಸಿದನು. ಆತನು ಬೆಳಕು, ಆಕಾಶ, ನೆಲ ಮತ್ತು ಸಮುದ್ರಗಳನ್ನು ಮಾಡಿ, ಅವುಗಳನ್ನು ಗಿಡಗಳು, ಪ್ರಾಣಿಗಳು, ಪಕ್ಷಿಗಳು ಮತ್ತು ಮೀನುಗಳಿಂದ ತುಂಬಿಸಿದನು. ನಂತರ ದೇವರು ತನ್ನ ಸ್ವರೂಪದಲ್ಲಿ ಮನುಷ್ಯರನ್ನು ಮಾಡಿ ಅವರನ್ನು ಬಹಳವಾಗಿ ಪ್ರೀತಿಸಿದನು. ತಾನು ಮಾಡಿದ್ದೆಲ್ಲವೂ ಒಳ್ಳೆಯದೆಂದು ದೇವರು ನೋಡಿ, ಏಳನೆಯ ದಿನ ವಿಶ್ರಾಂತಿ ಪಡೆದನು.',
+    questionEn: 'Who made the world?',
+    questionKn: 'ಲೋಕವನ್ನು ಯಾರು ಸೃಷ್ಟಿಸಿದರು?',
+    answerEn: 'God made the world.',
+    answerKn: 'ದೇವರು ಲೋಕವನ್ನು ಸೃಷ್ಟಿಸಿದನು.'
+  },
+  {
+    id: 'noahs-ark',
+    titleEn: 'Noah and the Big Boat',
+    titleKn: 'ನೋಹ ಮತ್ತು ದೊಡ್ಡ ಹಡಗು',
+    refEn: 'Genesis 6-9',
+    refKn: 'ಆದಿಕಾಂಡ 6-9',
+    storyEn: 'Noah loved God and obeyed Him. God told Noah to build a big boat because a great flood was coming. Noah took his family and pairs of animals into the boat, and God kept them safe. When the water went down, Noah thanked God, and God put a rainbow in the sky as a promise.',
+    storyKn: 'ನೋಹನು ದೇವರನ್ನು ಪ್ರೀತಿಸಿ ಆತನಿಗೆ ವಿಧೇಯನಾದನು. ದೊಡ್ಡ ಪ್ರವಾಹ ಬರುವುದರಿಂದ ದೊಡ್ಡ ಹಡಗನ್ನು ಕಟ್ಟಲು ದೇವರು ನೋಹನಿಗೆ ಹೇಳಿದನು. ನೋಹನು ತನ್ನ ಕುಟುಂಬವನ್ನೂ ಜೋಡಿ ಜೋಡಿ ಪ್ರಾಣಿಗಳನ್ನೂ ಹಡಗಿನೊಳಗೆ ಕರೆದುಕೊಂಡನು, ದೇವರು ಅವರನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಕಾಪಾಡಿದನು. ನೀರು ಇಳಿದಾಗ ನೋಹನು ದೇವರಿಗೆ ಸ್ತೋತ್ರ ಮಾಡಿದನು, ದೇವರು ವಾಗ್ದಾನವಾಗಿ ಆಕಾಶದಲ್ಲಿ ಕಾಮನಬಿಲ್ಲನ್ನು ಇಟ್ಟನು.',
+    questionEn: 'What did God put in the sky?',
+    questionKn: 'ದೇವರು ಆಕಾಶದಲ್ಲಿ ಏನನ್ನು ಇಟ್ಟನು?',
+    answerEn: 'A rainbow.',
+    answerKn: 'ಒಂದು ಕಾಮನಬಿಲ್ಲು.'
+  },
+  {
+    id: 'david-and-goliath',
+    titleEn: 'David and Goliath',
+    titleKn: 'ದಾವೀದ ಮತ್ತು ಗೊಲ್ಯಾತ',
+    refEn: '1 Samuel 17',
+    refKn: '1 ಸಮುವೇಲ 17',
+    storyEn: 'David was a young shepherd boy who trusted God. A giant soldier named Goliath frightened all the army of Israel. David took his sling and five smooth stones and ran to meet the giant. God helped David, and one stone brought Goliath down. David showed that God can use even a young person who trusts Him.',
+    storyKn: 'ದಾವೀದನು ದೇವರಲ್ಲಿ ಭರವಸೆಯಿಟ್ಟ ಯುವ ಕುರುಬ ಹುಡುಗನಾಗಿದ್ದನು. ಗೊಲ್ಯಾತ ಎಂಬ ದೈತ್ಯ ಸೈನಿಕನು ಇಸ್ರಾಯೇಲ್ ಸೈನ್ಯವನ್ನೆಲ್ಲಾ ಹೆದರಿಸಿದನು. ದಾವೀದನು ತನ್ನ ಕವಣೆಯನ್ನೂ ಐದು ನುಣುಪಾದ ಕಲ್ಲುಗಳನ್ನೂ ತೆಗೆದುಕೊಂಡು ದೈತ್ಯನನ್ನು ಎದುರಿಸಲು ಓಡಿದನು. ದೇವರು ದಾವೀದನಿಗೆ ಸಹಾಯ ಮಾಡಿದನು, ಒಂದು ಕಲ್ಲು ಗೊಲ್ಯಾತನನ್ನು ಕೆಳಗೆ ಬೀಳಿಸಿತು. ತನ್ನಲ್ಲಿ ಭರವಸೆಯಿಡುವ ಯುವಕನನ್ನೂ ದೇವರು ಬಳಸಬಲ್ಲನೆಂದು ದಾವೀದನು ತೋರಿಸಿದನು.',
+    questionEn: 'How many stones did David take?',
+    questionKn: 'ದಾವೀದನು ಎಷ್ಟು ಕಲ್ಲುಗಳನ್ನು ತೆಗೆದುಕೊಂಡನು?',
+    answerEn: 'Five smooth stones.',
+    answerKn: 'ಐದು ನುಣುಪಾದ ಕಲ್ಲುಗಳು.'
+  },
+  {
+    id: 'daniel-lions-den',
+    titleEn: 'Daniel in the Lions\' Den',
+    titleKn: 'ಸಿಂಹಗಳ ಗುಹೆಯಲ್ಲಿ ದಾನಿಯೇಲ',
+    refEn: 'Daniel 6',
+    refKn: 'ದಾನಿಯೇಲ 6',
+    storyEn: 'Daniel prayed to God every day, even when a new law said he must not pray. Some jealous men had Daniel thrown into a den full of hungry lions. Daniel trusted God through the whole night. In the morning, the king found Daniel safe, because God had shut the mouths of the lions.',
+    storyKn: 'ಹೊಸ ಕಾನೂನು ಪ್ರಾರ್ಥಿಸಬಾರದೆಂದು ಹೇಳಿದಾಗಲೂ ದಾನಿಯೇಲನು ಪ್ರತಿದಿನ ದೇವರಿಗೆ ಪ್ರಾರ್ಥಿಸಿದನು. ಅಸೂಯೆಯುಳ್ಳ ಕೆಲವು ಮನುಷ್ಯರು ದಾನಿಯೇಲನನ್ನು ಹಸಿದ ಸಿಂಹಗಳಿಂದ ತುಂಬಿದ ಗುಹೆಗೆ ಹಾಕಿಸಿದರು. ದಾನಿಯೇಲನು ಇಡೀ ರಾತ್ರಿ ದೇವರಲ್ಲಿ ಭರವಸೆಯಿಟ್ಟನು. ಬೆಳಿಗ್ಗೆ ರಾಜನು ದಾನಿಯೇಲನು ಸುರಕ್ಷಿತವಾಗಿರುವುದನ್ನು ಕಂಡನು, ಏಕೆಂದರೆ ದೇವರು ಸಿಂಹಗಳ ಬಾಯಿಗಳನ್ನು ಮುಚ್ಚಿದ್ದನು.',
+    questionEn: 'Who kept Daniel safe?',
+    questionKn: 'ದಾನಿಯೇಲನನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಕಾಪಾಡಿದವರು ಯಾರು?',
+    answerEn: 'God kept Daniel safe.',
+    answerKn: 'ದೇವರು ದಾನಿಯೇಲನನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಕಾಪಾಡಿದನು.'
+  },
+  {
+    id: 'jonah',
+    titleEn: 'Jonah and the Big Fish',
+    titleKn: 'ಯೋನ ಮತ್ತು ದೊಡ್ಡ ಮೀನು',
+    refEn: 'Jonah 1-3',
+    refKn: 'ಯೋನ 1-3',
+    storyEn: 'God told Jonah to go to the city of Nineveh, but Jonah ran away on a ship. A great storm came, and Jonah was thrown into the sea. God sent a big fish that swallowed Jonah, and Jonah prayed inside the fish for three days. Then the fish put Jonah on dry land, and Jonah obeyed God and went to Nineveh.',
+    storyKn: 'ನಿನೆವೆ ಪಟ್ಟಣಕ್ಕೆ ಹೋಗಲು ದೇವರು ಯೋನನಿಗೆ ಹೇಳಿದನು, ಆದರೆ ಯೋನನು ಹಡಗಿನಲ್ಲಿ ಓಡಿಹೋದನು. ದೊಡ್ಡ ಬಿರುಗಾಳಿ ಬಂತು, ಯೋನನನ್ನು ಸಮುದ್ರಕ್ಕೆ ಹಾಕಲಾಯಿತು. ದೇವರು ಕಳುಹಿಸಿದ ದೊಡ್ಡ ಮೀನು ಯೋನನನ್ನು ನುಂಗಿತು, ಯೋನನು ಮೀನಿನೊಳಗೆ ಮೂರು ದಿನ ಪ್ರಾರ್ಥಿಸಿದನು. ನಂತರ ಮೀನು ಯೋನನನ್ನು ಒಣ ನೆಲದ ಮೇಲೆ ಬಿಟ್ಟಿತು, ಯೋನನು ದೇವರಿಗೆ ವಿಧೇಯನಾಗಿ ನಿನೆವೆಗೆ ಹೋದನು.',
+    questionEn: 'How many days was Jonah inside the fish?',
+    questionKn: 'ಯೋನನು ಮೀನಿನೊಳಗೆ ಎಷ್ಟು ದಿನ ಇದ್ದನು?',
+    answerEn: 'Three days.',
+    answerKn: 'ಮೂರು ದಿನ.'
+  },
+  {
+    id: 'birth-of-jesus',
+    titleEn: 'The Birth of Jesus',
+    titleKn: 'ಯೇಸುವಿನ ಜನನ',
+    refEn: 'Luke 2',
+    refKn: 'ಲೂಕ 2',
+    storyEn: 'Mary and Joseph travelled to Bethlehem, where baby Jesus was born. There was no room for them, so Mary laid Jesus in a manger where animals ate. Angels told shepherds nearby the good news, and the shepherds hurried to see the baby. They praised God and told everyone about Jesus.',
+    storyKn: 'ಮರಿಯಳು ಮತ್ತು ಯೋಸೇಫನು ಬೇತ್ಲೆಹೇಮಿಗೆ ಪ್ರಯಾಣ ಮಾಡಿದರು, ಅಲ್ಲಿ ಶಿಶು ಯೇಸು ಜನಿಸಿದನು. ಅವರಿಗೆ ಸ್ಥಳವಿರಲಿಲ್ಲ, ಆದ್ದರಿಂದ ಮರಿಯಳು ಯೇಸುವನ್ನು ಪ್ರಾಣಿಗಳು ತಿನ್ನುವ ಗೋದಲಿಯಲ್ಲಿ ಮಲಗಿಸಿದಳು. ದೂತರು ಹತ್ತಿರವಿದ್ದ ಕುರುಬರಿಗೆ ಒಳ್ಳೆಯ ಸುದ್ದಿಯನ್ನು ಹೇಳಿದರು, ಕುರುಬರು ಶಿಶುವನ್ನು ನೋಡಲು ಬೇಗನೆ ಹೋದರು. ಅವರು ದೇವರನ್ನು ಸ್ತುತಿಸಿ ಎಲ್ಲರಿಗೂ ಯೇಸುವಿನ ಬಗ್ಗೆ ಹೇಳಿದರು.',
+    questionEn: 'Where was baby Jesus laid?',
+    questionKn: 'ಶಿಶು ಯೇಸುವನ್ನು ಎಲ್ಲಿ ಮಲಗಿಸಲಾಯಿತು?',
+    answerEn: 'In a manger.',
+    answerKn: 'ಒಂದು ಗೋದಲಿಯಲ್ಲಿ.'
+  },
+  {
+    id: 'good-samaritan',
+    titleEn: 'The Good Samaritan',
+    titleKn: 'ಒಳ್ಳೆಯ ಸಮಾರ್ಯನು',
+    refEn: 'Luke 10:25-37',
+    refKn: 'ಲೂಕ 10:25-37',
+    storyEn: 'Jesus told a story about a man who was hurt by robbers and left on the road. Two men saw him but walked past without helping. Then a Samaritan man stopped, cleaned his wounds and took him to a place to rest. Jesus taught us to love and help everyone, even people who are different from us.',
+    storyKn: 'ದರೋಡೆಕೋರರಿಂದ ಗಾಯಗೊಂಡು ರಸ್ತೆಯಲ್ಲಿ ಬಿಡಲ್ಪಟ್ಟ ಮನುಷ್ಯನ ಬಗ್ಗೆ ಯೇಸು ಒಂದು ಕಥೆ ಹೇಳಿದನು. ಇಬ್ಬರು ಮನುಷ್ಯರು ಅವನನ್ನು ನೋಡಿದರೂ ಸಹಾಯ ಮಾಡದೆ ದಾಟಿ ಹೋದರು. ನಂತರ ಒಬ್ಬ ಸಮಾರ್ಯನು ನಿಂತು, ಅವನ ಗಾಯಗಳನ್ನು ಸ್ವಚ್ಛಗೊಳಿಸಿ ವಿಶ್ರಾಂತಿಯ ಸ್ಥಳಕ್ಕೆ ಕರೆದುಕೊಂಡು ಹೋದನು. ನಮಗಿಂತ ಭಿನ್ನರಾದ ಜನರನ್ನೂ ಸೇರಿ ಎಲ್ಲರನ್ನೂ ಪ್ರೀತಿಸಿ ಸಹಾಯ ಮಾಡಲು ಯೇಸು ನಮಗೆ ಕಲಿಸಿದನು.',
+    questionEn: 'Who stopped to help the hurt man?',
+    questionKn: 'ಗಾಯಗೊಂಡ ಮನುಷ್ಯನಿಗೆ ಸಹಾಯ ಮಾಡಲು ನಿಂತವರು ಯಾರು?',
+    answerEn: 'The Good Samaritan.',
+    answerKn: 'ಒಳ್ಳೆಯ ಸಮಾರ್ಯನು.'
+  },
+  {
+    id: 'zacchaeus',
+    titleEn: 'Zacchaeus Meets Jesus',
+    titleKn: 'ಜಕ್ಕಾಯನು ಯೇಸುವನ್ನು ಭೇಟಿಯಾದನು',
+    refEn: 'Luke 19:1-10',
+    refKn: 'ಲೂಕ 19:1-10',
+    storyEn: 'Zacchaeus was a short man who collected taxes, and many people did not like him. He wanted to see Jesus, so he climbed a tree to look over the crowd. Jesus saw him and said He would come to his house that day. Zacchaeus was so happy that he promised to give to the poor and repay anyone he had cheated.',
+    storyKn: 'ಜಕ್ಕಾಯನು ತೆರಿಗೆ ವಸೂಲಿ ಮಾಡುವ ಕುಳ್ಳ ಮನುಷ್ಯನಾಗಿದ್ದನು, ಅನೇಕ ಜನರು ಅವನನ್ನು ಇಷ್ಟಪಡುತ್ತಿರಲಿಲ್ಲ. ಅವನು ಯೇಸುವನ್ನು ನೋಡಲು ಬಯಸಿದನು, ಆದ್ದರಿಂದ ಜನಸಮೂಹದ ಮೇಲೆ ನೋಡಲು ಒಂದು ಮರವನ್ನು ಹತ್ತಿದನು. ಯೇಸು ಅವನನ್ನು ನೋಡಿ ಆ ದಿನ ಅವನ ಮನೆಗೆ ಬರುವುದಾಗಿ ಹೇಳಿದನು. ಜಕ್ಕಾಯನು ಬಹಳ ಸಂತೋಷಪಟ್ಟು ಬಡವರಿಗೆ ಕೊಡುವುದಾಗಿಯೂ ಮೋಸ ಮಾಡಿದವರಿಗೆ ಹಿಂತಿರುಗಿ ಕೊಡುವುದಾಗಿಯೂ ವಾಗ್ದಾನ ಮಾಡಿದನು.',
+    questionEn: 'Why did Zacchaeus climb a tree?',
+    questionKn: 'ಜಕ್ಕಾಯನು ಏಕೆ ಮರವನ್ನು ಹತ್ತಿದನು?',
+    answerEn: 'To see Jesus over the crowd.',
+    answerKn: 'ಜನಸಮೂಹದ ಮೇಲೆ ಯೇಸುವನ್ನು ನೋಡಲು.'
+  }
+];
+
+/* ---------- church, daily prayer, prayer request, sermon, events,
+   kids stories, verse image, audio chapter, offline downloads ---------- */
+
+/* EDIT THESE with real church details when available.
+   Empty / "To be updated" values are shown as "To be updated" in the app;
+   call/WhatsApp buttons appear only when a number is filled in. */
+var CHURCH_INFO = {
+  name: 'Calvary AG Church, Hoskote Malur',
+  nameKn: 'ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ ಮಾಲೂರು',
+  pastor: '',            /* e.g. 'Pastor Name' */
+  address: '',           /* full address with PIN */
+  phone: '',             /* 10-digit mobile, e.g. '9876543210' */
+  whatsapp: '',          /* 10-digit WhatsApp number (can be same as phone) */
+  services: [
+    /* { day: 'Sunday', dayKn: 'ಭಾನುವಾರ', time: '9:00 AM', title: 'Sunday Worship', titleKn: 'ಭಾನುವಾರ ಆರಾಧನೆ' } */
+  ],
+  mapsQuery: 'Calvary AG Church Hoskote Malur'
+};
+
+/* EDIT: add real sermon notes here, newest first. The entry below is only
+   a sample template showing the format. */
+var SERMON_NOTES = [
+  { sample: true, date: '', title: 'Sample sermon title — to be updated',
+    titleKn: 'ಮಾದರಿ ಸಂದೇಶ ಶೀರ್ಷಿಕೆ — ನವೀಕರಿಸಬೇಕು',
+    scripture: 'John 10:11', scriptureKn: 'ಯೋಹಾನ 10:11',
+    points: ['Sample point 1 — replace with real sermon points.',
+             'Sample point 2 — add as many points as needed.'],
+    pointsKn: ['ಮಾದರಿ ಅಂಶ 1 — ನಿಜವಾದ ಸಂದೇಶದ ಅಂಶಗಳನ್ನು ಬರೆಯಿರಿ.',
+               'ಮಾದರಿ ಅಂಶ 2 — ಬೇಕಾದಷ್ಟು ಅಂಶಗಳನ್ನು ಸೇರಿಸಿ.'] }
+];
+
+/* EDIT: add real events here. date/time format: '2026-12-25' / '10:00'.
+   Entries without a date are shown as "Date to be updated" and have no
+   calendar download. The entries below are sample templates only. */
+var EVENTS = [
+  { sample: true, title: 'Christmas Service — sample, to be updated',
+    titleKn: 'ಕ್ರಿಸ್ಮಸ್ ಆರಾಧನೆ — ಮಾದರಿ, ನವೀಕರಿಸಬೇಕು',
+    date: '', time: '', place: '', desc: 'Sample event. Add real date, time and place in EVENTS (app.js).',
+    descKn: 'ಮಾದರಿ ಕಾರ್ಯಕ್ರಮ. ನಿಜವಾದ ದಿನಾಂಕ, ಸಮಯ, ಸ್ಥಳ ಸೇರಿಸಿ.' },
+  { sample: true, title: 'Fasting Prayer — sample, to be updated',
+    titleKn: 'ಉಪವಾಸ ಪ್ರಾರ್ಥನೆ — ಮಾದರಿ, ನವೀಕರಿಸಬೇಕು',
+    date: '', time: '', place: '', desc: 'Sample event. Add real date, time and place in EVENTS (app.js).',
+    descKn: 'ಮಾದರಿ ಕಾರ್ಯಕ್ರಮ. ನಿಜವಾದ ದಿನಾಂಕ, ಸಮಯ, ಸ್ಥಳ ಸೇರಿಸಿ.' }
+];
+
+function escHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function toUpdate(v) { return v ? escHtml(v) : '<em>To be updated · ನವೀಕರಿಸಬೇಕು</em>'; }
+
+/* ----- church page ----- */
+function renderChurch() {
+  var el = $('churchSection'); if (!el) return;
+  var info = CHURCH_INFO;
+  var maps = 'https://www.google.com/maps/search/?api=1&query=' +
+    encodeURIComponent(info.mapsQuery || info.name);
+  var services = (info.services && info.services.length)
+    ? '<ul class="feature-list">' + info.services.map(function (sv) {
+        return '<li><strong>' + escHtml(sv.day) + ' · <span lang="kn">' + escHtml(sv.dayKn || '') +
+          '</span></strong> — ' + escHtml(sv.time) + '<br>' + escHtml(sv.title) +
+          ' · <span lang="kn">' + escHtml(sv.titleKn || '') + '</span></li>';
+      }).join('') + '</ul>'
+    : '<p>Service timings: <em>To be updated · ನವೀಕರಿಸಬೇಕು</em></p>';
+  var phone = normMobile(info.phone || '');
+  var wa = normMobile(info.whatsapp || '');
+  el.innerHTML =
+    '<h3>⛪ ' + escHtml(info.name) + '</h3>' +
+    '<p lang="kn">' + escHtml(info.nameKn) + '</p>' +
+    '<p><strong>Pastor · <span lang="kn">ಪಾಸ್ಟರ್</span>:</strong> ' + toUpdate(info.pastor) + '</p>' +
+    '<p><strong>Address · <span lang="kn">ವಿಳಾಸ</span>:</strong> ' + toUpdate(info.address) + '</p>' +
+    '<h4>Service timings · <span lang="kn">ಆರಾಧನೆ ಸಮಯ</span></h4>' + services +
+    '<div class="card-actions">' +
+    '<a class="feature-link-btn" href="' + maps + '" target="_blank" rel="noopener">📍 Open in Google Maps · <span lang="kn">ನಕ್ಷೆ</span></a>' +
+    (phone ? '<a class="feature-link-btn" href="tel:+91' + phone + '">📞 Call</a>' : '') +
+    (wa ? '<a class="feature-link-btn" href="https://wa.me/91' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' : '') +
+    '</div>';
+}
+
+/* ----- daily prayer (morning + evening, rotating) ----- */
+function todaysPrayer() {
+  var dp = DAILY_PRAYERS[dayOfYear() % DAILY_PRAYERS.length];
+  var parsed = null;
+  try { parsed = parseReference(dp.refEn); } catch (e) { parsed = null; }
+  return { titleEn: dp.titleEn, titleKn: dp.titleKn,
+           morningEn: dp.morningEn, morningKn: dp.morningKn,
+           eveningEn: dp.eveningEn, eveningKn: dp.eveningKn,
+           refEn: dp.refEn, refKn: dp.refKn,
+           bookId: parsed && parsed.bookId, chapter: parsed && parsed.chapter,
+           verse: parsed && parsed.verse };
+}
+function renderDailyPrayer() {
+  var dp = todaysPrayer();
+  if ($('dailyPrayerTitle')) {
+    $('dailyPrayerTitle').innerHTML = escHtml(dp.titleEn) + ' · <span lang="kn">' +
+      escHtml(dp.titleKn) + '</span> — ' + escHtml(dp.refEn) +
+      ' · <span lang="kn">' + escHtml(dp.refKn) + '</span>';
+  }
+  if ($('prayerEn')) $('prayerEn').textContent = dp.morningEn;
+  if ($('prayerKn')) $('prayerKn').textContent = dp.morningKn;
+  if ($('eveningPrayerEn')) $('eveningPrayerEn').textContent = dp.eveningEn;
+  if ($('eveningPrayerKn')) $('eveningPrayerKn').textContent = dp.eveningKn;
+  var el = $('dailyPrayerSection');
+  if (el) {
+    el.innerHTML =
+      '<h3>🙏 Daily Prayer · <span lang="kn">ದಿನದ ಪ್ರಾರ್ಥನೆ</span></h3>' +
+      '<p><strong>' + escHtml(dp.titleEn) + ' · <span lang="kn">' + escHtml(dp.titleKn) +
+      '</span></strong> — ' + escHtml(dp.refEn) + ' · <span lang="kn">' + escHtml(dp.refKn) + '</span></p>' +
+      '<h4>🌅 Morning · <span lang="kn">ಬೆಳಗಿನ ಪ್ರಾರ್ಥನೆ</span></h4>' +
+      '<p>' + escHtml(dp.morningEn) + '</p><p lang="kn">' + escHtml(dp.morningKn) + '</p>' +
+      '<h4>🌙 Evening · <span lang="kn">ಸಂಜೆಯ ಪ್ರಾರ್ಥನೆ</span></h4>' +
+      '<p>' + escHtml(dp.eveningEn) + '</p><p lang="kn">' + escHtml(dp.eveningKn) + '</p>' +
+      '<div class="card-actions">' +
+      '<button type="button" id="moreMorningRead">🔊 Morning · <span lang="kn">ಬೆಳಗಿನದು ಓದಿ</span></button>' +
+      '<button type="button" id="moreEveningRead">🔊 Evening · <span lang="kn">ಸಂಜೆಯದು ಓದಿ</span></button>' +
+      (dp.bookId ? '<button type="button" id="morePrayerVerse">Open verse · <span lang="kn">ವಚನ ತೆರೆಯಿರಿ</span></button>' : '') +
+      '</div>';
+    $('moreMorningRead').addEventListener('click', function () {
+      speakItems([{ text: dp.morningEn, lang: 'en-IN' }, { text: dp.morningKn, lang: 'kn-IN' }]);
+    });
+    $('moreEveningRead').addEventListener('click', function () {
+      speakItems([{ text: dp.eveningEn, lang: 'en-IN' }, { text: dp.eveningKn, lang: 'kn-IN' }]);
+    });
+    var openBtn = $('morePrayerVerse');
+    if (openBtn) openBtn.addEventListener('click', function () {
+      openRef(dp.bookId, dp.chapter, dp.verse);
+    });
+  }
+}
+
+/* ----- prayer request form ----- */
+function prStatus(msg, isError) {
+  var el = $('prStatus'); if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('is-error', !!isError);
+  el.classList.toggle('is-ok', !!msg && !isError);
+}
+function setupPrayerRequest() {
+  var form = $('prayerRequestForm'); if (!form) return;
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('prName').value.trim();
+    var mobile = normMobile($('prMobile').value);
+    var email = $('prEmail').value.trim().toLowerCase();
+    var request = $('prRequest').value.trim();
+    if (name.length < 2) { prStatus('Enter your name. · ಹೆಸರು ನಮೂದಿಸಿ.', true); $('prName').focus(); return; }
+    if (!validMobile(mobile)) { prStatus('Enter correct 10-digit mobile number. · ಸರಿಯಾದ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.', true); $('prMobile').focus(); return; }
+    if (email && !validEmail(email)) { prStatus('Enter a correct email, or leave it empty.', true); $('prEmail').focus(); return; }
+    if (request.length < 3) { prStatus('Please write your prayer request. · ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ ಬರೆಯಿರಿ.', true); $('prRequest').focus(); return; }
+    var btn = $('prSubmit'); btn.disabled = true;
+    prStatus('Sending prayer request… · ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…');
+    registerApi({ action: 'prayerRequest', name: name, mobile: mobile, email: email,
+                  request: request, share: $('prShare').value }).then(function (r) {
+      btn.disabled = false;
+      if (r && r.ok) {
+        form.reset();
+        prStatus('✓ Prayer request sent. We will pray for you. God bless you! · ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ ಕಳುಹಿಸಲಾಗಿದೆ. ನಿಮಗಾಗಿ ಪ್ರಾರ್ಥಿಸುತ್ತೇವೆ!', false);
+        toast('Prayer request sent ✓');
+      } else if (r && /unknown action/i.test(r.error || '')) {
+        /* Backend not redeployed yet: keep the typed text so nothing is lost. */
+        prStatus('Prayer request could not be sent yet — church backend update is pending. ' +
+          'Your text is kept here; please try again later. · ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', true);
+      } else {
+        prStatus((r && r.error) || 'Could not send. Please try again. Your text is kept here.', true);
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      prStatus('Network error. Check internet and try again. Your text is kept here. · ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ.', true);
+    });
+  });
+}
+
+/* ----- sermon notes ----- */
+function renderSermons() {
+  var el = $('sermonSection'); if (!el) return;
+  el.innerHTML = '<h3>🎙️ Sunday Sermon Notes · <span lang="kn">ಭಾನುವಾರ ಸಂದೇಶ ಟಿಪ್ಪಣಿ</span></h3>' +
+    SERMON_NOTES.map(function (sn, i) {
+      return '<div class="sermon-item">' +
+        '<button type="button" class="sermon-head" data-sermon="' + i + '">' +
+        '<strong>' + escHtml(sn.title) + '</strong>' +
+        (sn.date ? '<span>' + escHtml(sn.date) + '</span>' : '') +
+        '<span>' + escHtml(sn.scripture) + ' · <span lang="kn">' + escHtml(sn.scriptureKn) + '</span></span>' +
+        '</button>' +
+        '<div class="sermon-body" id="sermonBody' + i + '" hidden>' +
+        '<p lang="kn"><strong>' + escHtml(sn.titleKn) + '</strong></p>' +
+        '<ol>' + sn.points.map(function (pt) { return '<li>' + escHtml(pt) + '</li>'; }).join('') + '</ol>' +
+        '<ol lang="kn">' + sn.pointsKn.map(function (pt) { return '<li>' + escHtml(pt) + '</li>'; }).join('') + '</ol>' +
+        '</div></div>';
+    }).join('');
+  el.querySelectorAll('[data-sermon]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var body = $('sermonBody' + btn.getAttribute('data-sermon'));
+      if (body) body.hidden = !body.hidden;
+    });
+  });
+}
+
+/* ----- events ----- */
+function eventDateTime(ev) {
+  if (!ev.date) return null;
+  var d = new Date(ev.date + 'T' + (ev.time || '10:00') + ':00');
+  return isNaN(d.getTime()) ? null : d;
+}
+function downloadIcs(ev) {
+  var start = eventDateTime(ev); if (!start) return;
+  var end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  function fmt(d) {
+    return d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  }
+  var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Calvary Bible//EN',
+    'BEGIN:VEVENT', 'UID:' + Date.now() + '@calvarybible',
+    'DTSTAMP:' + fmt(new Date()), 'DTSTART:' + fmt(start), 'DTEND:' + fmt(end),
+    'SUMMARY:' + ev.title.replace(/,/g, '\\,'),
+    'LOCATION:' + (ev.place || CHURCH_INFO.name).replace(/,/g, '\\,'),
+    'DESCRIPTION:' + (ev.desc || '').replace(/,/g, '\\,'),
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  var blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'calvary-event.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+function renderEvents() {
+  var el = $('eventsSection'); if (!el) return;
+  var now = new Date();
+  var upcoming = EVENTS.filter(function (ev) {
+    var d = eventDateTime(ev);
+    return !d || d >= new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }).sort(function (a, b) {
+    var da = eventDateTime(a), db = eventDateTime(b);
+    if (!da && !db) return 0; if (!da) return 1; if (!db) return -1;
+    return da - db;
+  });
+  el.innerHTML = '<h3>📅 Upcoming Events · <span lang="kn">ಮುಂಬರುವ ಕಾರ್ಯಕ್ರಮಗಳು</span></h3>' +
+    (upcoming.length ? upcoming.map(function (ev, i) {
+      var d = eventDateTime(ev);
+      var when = d
+        ? d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
+          (ev.time ? ' · ' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '')
+        : 'Date to be updated · ದಿನಾಂಕ ನವೀಕರಿಸಬೇಕು';
+      return '<div class="event-item"><p><strong>' + escHtml(ev.title) + '</strong></p>' +
+        '<p lang="kn">' + escHtml(ev.titleKn) + '</p>' +
+        '<p>🗓️ ' + escHtml(when) + (ev.place ? ' · 📍 ' + escHtml(ev.place) : '') + '</p>' +
+        '<p>' + escHtml(ev.desc) + '</p><p lang="kn">' + escHtml(ev.descKn) + '</p>' +
+        (d ? '<div class="card-actions"><button type="button" data-ics="' + i +
+          '">Add to calendar · <span lang="kn">ಕ್ಯಾಲೆಂಡರ್‌ಗೆ ಸೇರಿಸಿ</span></button></div>' : '') +
+        '</div>';
+    }).join('') : '<p>No upcoming events. · ಕಾರ್ಯಕ್ರಮಗಳಿಲ್ಲ.</p>');
+  el.querySelectorAll('[data-ics]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      downloadIcs(upcoming[Number(btn.getAttribute('data-ics'))]);
+    });
+  });
+}
+
+/* ----- kids stories ----- */
+function renderKids() {
+  var el = $('kidsSection'); if (!el) return;
+  el.innerHTML = '<h3>🧒 Kids Bible Stories · <span lang="kn">ಮಕ್ಕಳ ಬೈಬಲ್ ಕಥೆಗಳು</span></h3>' +
+    '<div class="kids-grid">' + KIDS_STORIES.map(function (st, i) {
+      return '<button type="button" class="home-tile kids-tile" data-kids="' + i + '">' +
+        '<strong>' + escHtml(st.titleEn) + '</strong><span lang="kn">' + escHtml(st.titleKn) + '</span></button>';
+    }).join('') + '</div><div id="kidsDetail"></div>';
+  el.querySelectorAll('[data-kids]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var st = KIDS_STORIES[Number(btn.getAttribute('data-kids'))];
+      var detail = $('kidsDetail');
+      detail.innerHTML =
+        '<div class="kids-story"><h4>' + escHtml(st.titleEn) + ' · <span lang="kn">' + escHtml(st.titleKn) + '</span></h4>' +
+        '<p class="meta">' + escHtml(st.refEn) + ' · <span lang="kn">' + escHtml(st.refKn) + '</span></p>' +
+        '<p>' + escHtml(st.storyEn) + '</p><p lang="kn">' + escHtml(st.storyKn) + '</p>' +
+        '<p><strong>❓ ' + escHtml(st.questionEn) + '</strong></p>' +
+        '<p lang="kn"><strong>' + escHtml(st.questionKn) + '</strong></p>' +
+        '<div class="card-actions">' +
+        '<button type="button" id="kidsAnswerBtn">Show answer · <span lang="kn">ಉತ್ತರ ನೋಡಿ</span></button>' +
+        '<button type="button" id="kidsReadBtn">🔊 Read story · <span lang="kn">ಕಥೆ ಓದಿ</span></button></div>' +
+        '<p id="kidsAnswer" hidden>✓ ' + escHtml(st.answerEn) +
+        '<br><span lang="kn">' + escHtml(st.answerKn) + '</span></p></div>';
+      $('kidsAnswerBtn').addEventListener('click', function () { $('kidsAnswer').hidden = false; });
+      $('kidsReadBtn').addEventListener('click', function () {
+        speakItems([{ text: st.titleEn + '. ' + st.storyEn, lang: 'en-IN' },
+                    { text: st.titleKn + '. ' + st.storyKn, lang: 'kn-IN' }]);
+      });
+      detail.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+}
+
+/* ----- verse image share (canvas) ----- */
+function wrapCanvasText(ctx, text, maxWidth) {
+  var words = String(text || '').split(/\s+/).filter(Boolean);
+  var lines = [], line = '';
+  words.forEach(function (w) {
+    var trial = line ? line + ' ' + w : w;
+    if (ctx.measureText(trial).width > maxWidth && line) { lines.push(line); line = w; }
+    else line = trial;
+  });
+  if (line) lines.push(line);
+  return lines;
+}
+function makeVerseImage(v) {
+  var W = 1080, H = 1350;
+  var canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  var ctx = canvas.getContext('2d');
+  var grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#6d2230'); grad.addColorStop(0.55, '#5b1a24'); grad.addColorStop(1, '#3d1018');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#c9a24b'; ctx.lineWidth = 4;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+  ctx.lineWidth = 1.5; ctx.strokeRect(60, 60, W - 120, H - 120);
+  /* gold cross */
+  ctx.fillStyle = '#c9a24b';
+  ctx.fillRect(W / 2 - 17, 118, 34, 150);
+  ctx.fillRect(W / 2 - 58, 158, 116, 30);
+  ctx.textAlign = 'center';
+  var y = 350;
+  var langs = selectedLangs().filter(function (l) { return v[l]; });
+  if (!langs.length) langs = ['en'];
+  langs.forEach(function (lang, li) {
+    ctx.fillStyle = li === 0 ? '#fdf8ee' : '#f2d98c';
+    ctx.font = (li === 0 ? '600 ' : '') + '46px Georgia, serif';
+    var lines = wrapCanvasText(ctx, v[lang], W - 220);
+    lines.forEach(function (line) { ctx.fillText(line, W / 2, y); y += 64; });
+    y += 26;
+  });
+  ctx.fillStyle = '#c9a24b';
+  ctx.font = '700 44px Georgia, serif';
+  ctx.fillText(refLabel(v.bookId, v.chapter, v.verse), W / 2, Math.min(y + 30, H - 240));
+  ctx.fillStyle = '#fdf8ee';
+  ctx.font = '600 38px Georgia, serif';
+  ctx.fillText('✝ Calvary AG Church, Hoskote Malur', W / 2, H - 150);
+  ctx.fillStyle = '#c9a24b';
+  ctx.font = '32px Georgia, serif';
+  ctx.fillText('Calvary Bible', W / 2, H - 100);
+  return canvas;
+}
+function shareVerseImage(v) {
+  try {
+    var canvas = makeVerseImage(v);
+    var fileName = 'calvary-verse-' + v.bookId + '-' + v.chapter + '-' + v.verse + '.png';
+    canvas.toBlob(function (blob) {
+      if (!blob) { toast('Could not make image.'); return; }
+      var file = null;
+      try { file = new File([blob], fileName, { type: 'image/png' }); } catch (e) { file = null; }
+      if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+        navigator.share({ files: [file], title: 'Calvary Bible verse',
+          text: refLabel(v.bookId, v.chapter, v.verse) + ' — Calvary AG Church, Hoskote Malur'
+        }).catch(function () { /* user cancelled */ });
+      } else {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = fileName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        toast('Verse image downloaded ✓ Share it on WhatsApp Status');
+      }
+    }, 'image/png');
+  } catch (e) {
+    toast('Could not make image on this phone.');
+  }
+}
+
+/* ----- audio chapter: continuous play, auto next, pause, speed ----- */
+var audioChapterMode = false;
+function chapterSpeechItems() {
+  var b = book();
+  var items = [];
+  selectedLangs().forEach(function (lang) {
+    items.push({ text: b[lang] + ', ' + LANG_INFO[lang].chapterWord + ' ' + state.chapter,
+                 lang: LANG_INFO[lang].speech });
+  });
+  state.verses.forEach(function (v) {
+    verseSpeechItems(v).forEach(function (item) { items.push(item); });
+  });
+  return items;
+}
+function playChapterAudio() {
+  if (!state.verses.length) { toast('Chapter is still loading…'); return; }
+  audioChapterMode = true;
+  speakItems(chapterSpeechItems(), { onDone: function () {
+    if (!audioChapterMode) return;
+    var auto = $('audioAutoNext');
+    if (!auto || !auto.checked) { audioChapterMode = false; return; }
+    var b = book(), idx = BOOKS.indexOf(b);
+    var nextBook = b, nextChapter = state.chapter + 1;
+    if (nextChapter > b.chapters) {
+      if (idx === BOOKS.length - 1) { audioChapterMode = false; toast('Bible reading finished ✓'); return; }
+      nextBook = BOOKS[idx + 1]; nextChapter = 1;
+    }
+    showView('bible', true);
+    openChapter(nextBook.id, nextChapter, null, { keepAudio: true }).then(function () {
+      if (audioChapterMode && state.verses.length) playChapterAudio();
+    }).catch(function () {
+      audioChapterMode = false;
+      toast('Could not load next chapter for audio.');
+    });
+  } });
+}
+
+/* ----- offline downloads ----- */
+var downloadCancel = false;
+function downloadsRegistry() { return lsGet('calvaryBible.downloads', {}); }
+function bookDownloadedChapters(bookId) {
+  var b = BOOK_BY_ID[bookId], count = 0;
+  for (var c = 1; c <= b.chapters; c++) if (readChapterCache(bookId, c)) count++;
+  return count;
+}
+function renderOffline() {
+  var el = $('offlineSection'); if (!el) return;
+  var b = book();
+  var registry = downloadsRegistry();
+  var online = navigator.onLine !== false;
+  var downloaded = Object.keys(registry).map(function (id) {
+    var bk = BOOK_BY_ID[id]; if (!bk) return '';
+    var have = bookDownloadedChapters(id);
+    return '<li><strong>' + escHtml(bk.en) + ' · <span lang="kn">' + escHtml(bk.kn) + '</span></strong> — ' +
+      have + '/' + bk.chapters + ' chapters ' +
+      '<button type="button" data-delete-download="' + id + '">Delete · ಅಳಿಸಿ</button></li>';
+  }).join('');
+  el.innerHTML =
+    '<h3>⬇️ Offline Reading · <span lang="kn">ಆಫ್‌ಲೈನ್ ಓದು</span></h3>' +
+    '<p id="offlineStatus">' + (online ? '🟢 Online' : '🔴 Offline — downloaded chapters will open without internet') + '</p>' +
+    '<p>Download the current book in selected languages, then read without internet. ' +
+    '<span lang="kn">ಈಗಿನ ಪುಸ್ತಕವನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ, ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಓದಿ.</span></p>' +
+    '<p><strong>Current book:</strong> ' + escHtml(b.en) + ' · <span lang="kn">' + escHtml(b.kn) +
+    '</span> (' + b.chapters + ' chapters, ' + bookDownloadedChapters(b.id) + ' already saved)</p>' +
+    '<div class="card-actions">' +
+    '<button type="button" id="downloadBookBtn">⬇ Download ' + escHtml(b.en) + ' · <span lang="kn">ಡೌನ್‌ಲೋಡ್</span></button>' +
+    '<button type="button" id="cancelDownloadBtn" hidden>Cancel · <span lang="kn">ರದ್ದು</span></button></div>' +
+    '<progress id="downloadProgress" max="100" value="0" hidden></progress>' +
+    '<p id="downloadStatus" class="register-status" role="status" aria-live="polite"></p>' +
+    (downloaded ? '<h4>Downloaded books · <span lang="kn">ಡೌನ್‌ಲೋಡ್ ಆದ ಪುಸ್ತಕಗಳು</span></h4>' +
+      '<ul class="feature-list">' + downloaded + '</ul>' : '<p>No books downloaded yet.</p>');
+  $('downloadBookBtn').addEventListener('click', downloadCurrentBook);
+  $('cancelDownloadBtn').addEventListener('click', function () { downloadCancel = true; });
+  el.querySelectorAll('[data-delete-download]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      deleteDownload(btn.getAttribute('data-delete-download'));
+    });
+  });
+}
+function deleteDownload(bookId) {
+  var b = BOOK_BY_ID[bookId]; if (!b) return;
+  for (var c = 1; c <= b.chapters; c++) {
+    try { localStorage.removeItem(chapterCacheKey(bookId, c)); } catch (e) {}
+  }
+  var registry = downloadsRegistry();
+  delete registry[bookId];
+  lsSet('calvaryBible.downloads', registry);
+  toast(b.en + ' download deleted');
+  renderOffline();
+}
+function downloadCurrentBook() {
+  var b = book();
+  var langs = selectedLangs();
+  var btn = $('downloadBookBtn'), cancelBtn = $('cancelDownloadBtn');
+  var bar = $('downloadProgress'), status = $('downloadStatus');
+  downloadCancel = false;
+  btn.disabled = true; cancelBtn.hidden = false; bar.hidden = false;
+  var chapter = 1, savedCount = 0, failed = 0;
+  function finish(msg, isError) {
+    btn.disabled = false; cancelBtn.hidden = true;
+    status.textContent = msg;
+    status.classList.toggle('is-error', !!isError);
+    status.classList.toggle('is-ok', !isError);
+    if (savedCount > 0) {
+      var registry = downloadsRegistry();
+      registry[b.id] = { langs: langs, chapters: savedCount, ts: Date.now() };
+      lsSet('calvaryBible.downloads', registry);
+    }
+    setTimeout(renderOffline, 1200);
+  }
+  function step() {
+    if (downloadCancel) { finish('Download cancelled. ' + savedCount + ' chapters saved.', true); return; }
+    if (chapter > b.chapters) {
+      finish('✓ ' + b.en + ' downloaded (' + savedCount + '/' + b.chapters +
+        ' chapters). Now read offline!' + (failed ? ' ' + failed + ' failed — try again.' : ''), !!failed);
+      return;
+    }
+    var current = chapter++;
+    bar.value = Math.round(((current - 1) / b.chapters) * 100);
+    status.textContent = 'Downloading ' + b.en + ' chapter ' + current + '/' + b.chapters + '…';
+    loadChapter(b.id, current, langs).then(function (data) {
+      var ok = writeChapterCache(b.id, current, { verses: data.verses, headings: data.headings });
+      if (ok) savedCount++;
+      else {
+        failed++;
+        finish('Phone storage full. Saved ' + savedCount + ' chapters of ' + b.en +
+          '. Delete a downloaded book and try again.', true);
+        return;
+      }
+      bar.value = Math.round((current / b.chapters) * 100);
+      step();
+    }).catch(function () {
+      failed++;
+      step();
+    });
+  }
+  step();
+}
+function setupOfflineIndicator() {
+  function update() {
+    var el = $('offlineStatus');
+    if (el) {
+      el.textContent = navigator.onLine === false
+        ? '🔴 Offline — downloaded chapters will open without internet'
+        : '🟢 Online';
+    }
+  }
+  window.addEventListener('online', update);
+  window.addEventListener('offline', update);
+}
+
+/* ----- feature setup / render ----- */
+function renderFeatures() {
+  renderChurch();
+  renderDailyPrayer();
+  renderEvents();
+  renderSermons();
+  renderKids();
+  renderOffline();
+}
+function setupFeatures() {
+  renderFeatures();
+  setupPrayerRequest();
+  setupOfflineIndicator();
 }
 
 
@@ -1976,6 +2816,7 @@ function init() {
   setupHome();
   setupPlans();
   setupMore();
+  setupFeatures();
   setupVoice();
   setupRegister();
   setupReadAloud();
@@ -2014,5 +2855,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, extractChapter: extractChapter, loadChapter: loadChapter };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, extractChapter: extractChapter, loadChapter: loadChapter };
 }

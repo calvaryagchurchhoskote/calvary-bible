@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#5b1a24">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=13">
-<link rel="stylesheet" href="admin.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="admin.css?v=14">
 </head>
 <body>
 <header class="app-header">
@@ -47,8 +47,13 @@
     <input id="adminSearch" type="search" placeholder="Search name, mobile, email, place…" aria-label="Search believers">
     <p id="panelStatus" class="register-status" role="status" aria-live="polite"></p>
     <div id="believerList" class="believer-list"></div>
+    <h2 class="admin-section-title">🎂 Birthdays — today &amp; next 7 days <span id="birthdayCount" class="count-badge"></span></h2>
+    <div id="birthdayList" class="believer-list"></div>
+    <h2 class="admin-section-title">🙏 Prayer Requests <span id="prayerCount" class="count-badge"></span></h2>
+    <input id="prayerSearch" type="search" placeholder="Search prayer requests by name, mobile, request…" aria-label="Search prayer requests">
+    <div id="prayerList" class="believer-list"></div>
   </section>
 </main>
-<script src="admin.js?v=13"></script>
+<script src="admin.js?v=14"></script>
 </body>
 </html>

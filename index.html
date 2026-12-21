@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
@@ -110,17 +110,22 @@
         <button id="dailyRead" type="button">🔊 Read · <span lang="kn">ಓದಿ</span></button>
         <button id="dailyCopy" type="button">Copy · <span lang="kn">ನಕಲಿಸಿ</span></button>
         <button id="dailyShare" type="button">Share · <span lang="kn">ಹಂಚಿಕೊಳ್ಳಿ</span></button>
+        <button id="dailyImage" type="button">🖼 Verse image · <span lang="kn">ವಚನ ಚಿತ್ರ</span></button>
       </div>
     </div>
     <div class="home-card prayer-card">
-      <h2>🌅 Morning Prayer · <span lang="kn">ಬೆಳಗಿನ ಪ್ರಾರ್ಥನೆ</span></h2>
-      <p>Begin the day with God’s Word and prayer. <span lang="kn">ದೇವರ ವಾಕ್ಯ ಮತ್ತು ಪ್ರಾರ್ಥನೆಯೊಂದಿಗೆ ದಿನ ಆರಂಭಿಸಿ.</span></p>
+      <h2>🙏 Daily Prayer · <span lang="kn">ದಿನದ ಪ್ರಾರ್ಥನೆ</span></h2>
+      <p id="dailyPrayerTitle">Morning and evening prayer for today. <span lang="kn">ಇಂದಿನ ಬೆಳಗಿನ ಮತ್ತು ಸಂಜೆಯ ಪ್ರಾರ್ಥನೆ.</span></p>
       <button id="prayerStart" class="primary-wide" type="button">Start · <span lang="kn">ಆರಂಭಿಸಿ</span></button>
       <div id="prayerBody" hidden>
+        <h3>🌅 Morning · <span lang="kn">ಬೆಳಗಿನ ಪ್ರಾರ್ಥನೆ</span></h3>
         <p id="prayerEn"></p><p id="prayerKn" lang="kn"></p>
+        <h3>🌙 Evening · <span lang="kn">ಸಂಜೆಯ ಪ್ರಾರ್ಥನೆ</span></h3>
+        <p id="eveningPrayerEn"></p><p id="eveningPrayerKn" lang="kn"></p>
         <div class="card-actions">
-          <button id="prayerRead" type="button">🔊 Read prayer · <span lang="kn">ಪ್ರಾರ್ಥನೆ ಓದಿ</span></button>
-          <button id="prayerVerse" type="button">Psalm 5:3 · <span lang="kn">ಕೀರ್ತನೆ 5:3</span></button>
+          <button id="prayerRead" type="button">🔊 Morning · <span lang="kn">ಬೆಳಗಿನದು ಓದಿ</span></button>
+          <button id="eveningPrayerRead" type="button">🔊 Evening · <span lang="kn">ಸಂಜೆಯದು ಓದಿ</span></button>
+          <button id="prayerVerse" type="button">Open verse · <span lang="kn">ವಚನ ತೆರೆಯಿರಿ</span></button>
         </div>
       </div>
     </div>
@@ -129,6 +134,8 @@
       <button class="home-tile" type="button" data-goto="plan">🗓️<strong>Reading Plan</strong><span lang="kn">ಓದುವ ಯೋಜನೆ</span></button>
       <button class="home-tile" type="button" data-goto="more">✨<strong>Quiz &amp; More</strong><span lang="kn">ಪ್ರಶ್ನೋತ್ತರ</span></button>
       <button id="homeRegister" class="home-tile" type="button">✝<strong>Register</strong><span lang="kn">ವಿಶ್ವಾಸಿ ನೋಂದಣಿ</span></button>
+      <button class="home-tile" type="button" data-more-target="churchSection">⛪<strong>Church</strong><span lang="kn">ಚರ್ಚ್ ಮಾಹಿತಿ</span></button>
+      <button class="home-tile" type="button" data-more-target="prayerRequestSection">🙏<strong>Prayer Request</strong><span lang="kn">ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span></button>
     </div>
   </section>
 
@@ -152,6 +159,40 @@
     </div>
     <div id="quizBox" class="home-card" hidden></div>
     <div id="factBox" class="home-card" hidden></div>
+    <h3 class="view-subtitle">Church &amp; Prayer · <span lang="kn">ಚರ್ಚ್ ಮತ್ತು ಪ್ರಾರ್ಥನೆ</span></h3>
+    <div class="home-grid">
+      <button class="home-tile" type="button" data-more-target="churchSection">⛪<strong>Church</strong><span lang="kn">ಚರ್ಚ್</span></button>
+      <button class="home-tile" type="button" data-more-target="dailyPrayerSection">🙏<strong>Daily Prayer</strong><span lang="kn">ದಿನದ ಪ್ರಾರ್ಥನೆ</span></button>
+      <button class="home-tile" type="button" data-more-target="prayerRequestSection">💌<strong>Prayer Request</strong><span lang="kn">ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span></button>
+      <button class="home-tile" type="button" data-more-target="eventsSection">📅<strong>Events</strong><span lang="kn">ಕಾರ್ಯಕ್ರಮಗಳು</span></button>
+      <button class="home-tile" type="button" data-more-target="sermonSection">🎙️<strong>Sermon Notes</strong><span lang="kn">ಸಂದೇಶ ಟಿಪ್ಪಣಿ</span></button>
+      <button class="home-tile" type="button" data-more-target="kidsSection">🧒<strong>Kids Stories</strong><span lang="kn">ಮಕ್ಕಳ ಕಥೆಗಳು</span></button>
+      <button class="home-tile" type="button" data-more-target="offlineSection">⬇️<strong>Offline</strong><span lang="kn">ಆಫ್‌ಲೈನ್</span></button>
+    </div>
+    <div id="churchSection" class="home-card feature-card"></div>
+    <div id="dailyPrayerSection" class="home-card feature-card"></div>
+    <div id="prayerRequestSection" class="home-card feature-card">
+      <h3>🙏 Prayer Request · <span lang="kn">ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span></h3>
+      <p>Send your prayer request to the church. <span lang="kn">ನಿಮ್ಮ ಪ್ರಾರ್ಥನೆ ವಿನಂತಿಯನ್ನು ಚರ್ಚ್‌ಗೆ ಕಳುಹಿಸಿ.</span></p>
+      <form id="prayerRequestForm" class="feature-form" novalidate>
+        <label>Your name * · <span lang="kn">ನಿಮ್ಮ ಹೆಸರು</span>
+          <input id="prName" type="text" autocomplete="name" maxlength="100" required placeholder="Your name"></label>
+        <label>Mobile / WhatsApp * · <span lang="kn">ಮೊಬೈಲ್ ಸಂಖ್ಯೆ</span>
+          <input id="prMobile" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" required placeholder="98765 43210"></label>
+        <label>Email (optional) · <span lang="kn">ಇಮೇಲ್ (ಐಚ್ಛಿಕ)</span>
+          <input id="prEmail" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></label>
+        <label>Your prayer request * · <span lang="kn">ನಿಮ್ಮ ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span>
+          <textarea id="prRequest" rows="4" maxlength="1000" required placeholder="How can we pray for you?"></textarea></label>
+        <label>Share with church prayer team? · <span lang="kn">ಚರ್ಚ್ ಪ್ರಾರ್ಥನೆ ತಂಡದೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಬಹುದೇ?</span>
+          <select id="prShare"><option value="Yes">Yes · ಹೌದು</option><option value="No">No, keep private · ಬೇಡ, ಖಾಸಗಿ</option></select></label>
+        <p id="prStatus" class="register-status" role="status" aria-live="polite"></p>
+        <button id="prSubmit" class="reg-btn primary" type="submit">Send Prayer Request · <span lang="kn">ಕಳುಹಿಸಿ</span></button>
+      </form>
+    </div>
+    <div id="eventsSection" class="home-card feature-card"></div>
+    <div id="sermonSection" class="home-card feature-card"></div>
+    <div id="kidsSection" class="home-card feature-card"></div>
+    <div id="offlineSection" class="home-card feature-card"></div>
     <h3 class="view-subtitle">Study Progress · <span lang="kn">ಅಧ್ಯಯನ ಪ್ರಗತಿ</span></h3>
     <div id="progressBox" class="home-card"></div>
     <h3 class="view-subtitle">My Notes · <span lang="kn">ನನ್ನ ಟಿಪ್ಪಣಿಗಳು</span></h3>
@@ -207,7 +248,14 @@
     <div class="read-row" role="group" aria-label="Read aloud">
       <button id="readVerseBtn" class="read-btn" type="button">🔊 Read verse · <span lang="kn">ವಚನ ಓದಿ</span></button>
       <button id="readChapterBtn" class="read-btn" type="button">🔊 Read chapter · <span lang="kn">ಅಧ್ಯಾಯ ಓದಿ</span></button>
+      <button id="pauseReadBtn" class="read-btn" type="button" hidden>⏸ Pause · <span lang="kn">ವಿರಾಮ</span></button>
       <button id="stopReadBtn" class="read-btn stop-btn" type="button" hidden>⏹ Stop · <span lang="kn">ನಿಲ್ಲಿಸಿ</span></button>
+      <label class="audio-opt"><input id="audioAutoNext" type="checkbox"> Auto next chapter · <span lang="kn">ಮುಂದಿನ ಅಧ್ಯಾಯ</span></label>
+      <label class="audio-opt">Speed · <span lang="kn">ವೇಗ</span>
+        <select id="audioSpeed" aria-label="Reading speed">
+          <option value="0.8">0.8×</option><option value="0.9">0.9×</option>
+          <option value="1" selected>1×</option><option value="1.15">1.15×</option><option value="1.3">1.3×</option>
+        </select></label>
     </div>
   </section>
 
@@ -259,6 +307,8 @@
       <div class="reg-grid">
         <label>Age · <span lang="kn">ವಯಸ್ಸು</span>
           <input id="regAge" type="number" inputmode="numeric" min="1" max="120" placeholder="Age"></label>
+        <label>Date of birth (for birthday wishes) · <span lang="kn">ಜನ್ಮ ದಿನಾಂಕ</span>
+          <input id="regDob" type="date" autocomplete="bday"></label>
         <label>Baptism taken? · <span lang="kn">ಬ್ಯಾಪ್ಟಿಸಂ</span>
           <select id="regBaptism"><option value="">Select</option><option value="Yes">Yes · ಹೌದು</option><option value="No">No · ಇಲ್ಲ</option></select></label>
       </div>
@@ -358,6 +408,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
