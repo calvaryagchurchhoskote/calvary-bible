@@ -516,3 +516,12 @@ main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox
 /* male/female reading voice choice (settings read-aloud row) */
 .test-voice-btn{flex:0 1 auto;min-width:150px}
 .voice-gender-note{flex-basis:100%;margin:2px 0 0;font-size:.85rem;line-height:1.45;color:var(--maroon-dark);opacity:.85}
+
+/* prayer request voice + letter attachments */
+.pr-attach{border:1px solid var(--border);border-radius:12px;padding:10px;background:#fffaf0;display:flex;flex-direction:column;gap:7px}
+.pr-attach-title{margin:0;font-weight:800;color:var(--maroon-dark)}
+.pr-attach-note{margin:0;font-size:.88rem;line-height:1.45;color:var(--ink)}
+.pr-attach-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pr-attach audio{width:100%}
+.pr-attach img{max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--border)}
+.pr-file-label{display:flex;flex-direction:column;gap:4px;font-weight:700;color:var(--maroon-dark);font-size:.92rem}

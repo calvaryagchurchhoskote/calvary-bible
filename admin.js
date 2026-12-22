@@ -187,6 +187,8 @@ function renderPrayers() {
       (mobile ? '<a href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' +
                 '<a href="tel:+91' + esc(mobile) + '">📞 Call</a>' : '') +
       (r.email ? '<a href="mailto:' + esc(r.email) + '">✉ Email</a>' : '') +
+      (r.voiceLink ? '<a href="' + esc(r.voiceLink) + '" target="_blank" rel="noopener">🎙️ Listen voice</a>' : '') +
+      (r.letterLink ? '<a href="' + esc(r.letterLink) + '" target="_blank" rel="noopener">✉️ View letter</a>' : '') +
       '</div></article>';
   }).join('');
 }

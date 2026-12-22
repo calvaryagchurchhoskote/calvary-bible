@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
@@ -181,8 +181,30 @@
           <input id="prMobile" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" required placeholder="98765 43210"></label>
         <label>Email (optional) · <span lang="kn">ಇಮೇಲ್ (ಐಚ್ಛಿಕ)</span>
           <input id="prEmail" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></label>
-        <label>Your prayer request * · <span lang="kn">ನಿಮ್ಮ ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span>
+        <label>Your prayer request · <span lang="kn">ನಿಮ್ಮ ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ</span>
           <textarea id="prRequest" rows="4" maxlength="1000" required placeholder="How can we pray for you?"></textarea></label>
+        <div class="pr-attach">
+          <p class="pr-attach-title">🎙️ Voice recording (optional) · <span lang="kn">ಧ್ವನಿ ರೆಕಾರ್ಡಿಂಗ್ (ಐಚ್ಛಿಕ)</span></p>
+          <p class="pr-attach-note">Record your prayer, up to 2 minutes. · <span lang="kn">ನಿಮ್ಮ ಪ್ರಾರ್ಥನೆಯನ್ನು 2 ನಿಮಿಷಗಳವರೆಗೆ ರೆಕಾರ್ಡ್ ಮಾಡಿ.</span></p>
+          <div class="pr-attach-actions">
+            <button id="prRecordBtn" class="reg-btn secondary" type="button">● Record · <span lang="kn">ರೆಕಾರ್ಡ್</span></button>
+            <button id="prStopBtn" class="reg-btn secondary" type="button" hidden>■ Stop · <span lang="kn">ನಿಲ್ಲಿಸಿ</span></button>
+            <button id="prVoiceDeleteBtn" class="reg-btn secondary" type="button" hidden>🗑 Delete · <span lang="kn">ಅಳಿಸಿ</span></button>
+          </div>
+          <p id="prVoiceStatus" class="pr-attach-note" role="status" aria-live="polite"></p>
+          <audio id="prVoiceAudio" controls hidden></audio>
+        </div>
+        <div class="pr-attach">
+          <p class="pr-attach-title">✉️ Letter upload (optional) · <span lang="kn">ಪತ್ರ ಅಪ್‌ಲೋಡ್ (ಐಚ್ಛಿಕ)</span></p>
+          <p class="pr-attach-note">Upload a photo or PDF of your prayer letter (max 5 MB). · <span lang="kn">ನಿಮ್ಮ ಪ್ರಾರ್ಥನೆ ಪತ್ರದ ಫೋಟೋ ಅಥವಾ PDF ಅಪ್‌ಲೋಡ್ ಮಾಡಿ (ಗರಿಷ್ಠ 5 MB).</span></p>
+          <label class="pr-file-label">Choose letter · <span lang="kn">ಪತ್ರ ಆಯ್ಕೆಮಾಡಿ</span>
+            <input id="prLetter" type="file" accept="image/*,application/pdf"></label>
+          <div id="prLetterPreview" hidden>
+            <img id="prLetterImg" alt="Letter preview" hidden>
+            <p id="prLetterName" class="pr-attach-note"></p>
+            <button id="prLetterRemoveBtn" class="reg-btn secondary" type="button">🗑 Remove letter · <span lang="kn">ಪತ್ರ ತೆಗೆದುಹಾಕಿ</span></button>
+          </div>
+        </div>
         <label>Share with church prayer team? · <span lang="kn">ಚರ್ಚ್ ಪ್ರಾರ್ಥನೆ ತಂಡದೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಬಹುದೇ?</span>
           <select id="prShare"><option value="Yes">Yes · ಹೌದು</option><option value="No">No, keep private · ಬೇಡ, ಖಾಸಗಿ</option></select></label>
         <p id="prStatus" class="register-status" role="status" aria-live="polite"></p>
@@ -421,6 +443,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

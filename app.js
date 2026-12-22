@@ -2677,8 +2677,126 @@ function prStatus(msg, isError) {
   el.classList.toggle('is-error', !!isError);
   el.classList.toggle('is-ok', !!msg && !isError);
 }
+var prVoice = { blob: null, url: '', recorder: null, stream: null, chunks: [], timer: null, startedAt: 0 };
+var prLetterFile = null;
+var PR_VOICE_MAX_MS = 2 * 60 * 1000;
+var PR_VOICE_MAX_BYTES = 4 * 1024 * 1024;
+var PR_LETTER_MAX_BYTES = 5 * 1024 * 1024;
+function prVoiceStatus(msg) { var el = $('prVoiceStatus'); if (el) el.textContent = msg || ''; }
+function prFmtSize(bytes) {
+  return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB'
+    : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
+function prClearVoice() {
+  if (prVoice.url) { try { URL.revokeObjectURL(prVoice.url); } catch (e) {} }
+  prVoice.blob = null; prVoice.url = '';
+  var audio = $('prVoiceAudio');
+  if (audio) { audio.pause(); audio.removeAttribute('src'); audio.hidden = true; }
+  if ($('prVoiceDeleteBtn')) $('prVoiceDeleteBtn').hidden = true;
+  prVoiceStatus('');
+}
+function prStopRecording() {
+  if (prVoice.timer) { clearInterval(prVoice.timer); prVoice.timer = null; }
+  if (prVoice.recorder && prVoice.recorder.state !== 'inactive') prVoice.recorder.stop();
+  if ($('prStopBtn')) $('prStopBtn').hidden = true;
+  if ($('prRecordBtn')) $('prRecordBtn').hidden = false;
+}
+function prClearLetter() {
+  prLetterFile = null;
+  if ($('prLetter')) $('prLetter').value = '';
+  if ($('prLetterPreview')) $('prLetterPreview').hidden = true;
+  if ($('prLetterImg')) { $('prLetterImg').hidden = true; $('prLetterImg').removeAttribute('src'); }
+  if ($('prLetterName')) $('prLetterName').textContent = '';
+}
+function prFileToAttachment(file, kind) {
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var dataUrl = String(reader.result || '');
+      resolve({ kind: kind, name: file.name || (kind + '.bin'),
+        mime: file.type || 'application/octet-stream',
+        base64: dataUrl.indexOf(',') >= 0 ? dataUrl.split(',')[1] : '' });
+    };
+    reader.onerror = function () { reject(new Error('read')); };
+    reader.readAsDataURL(file);
+  });
+}
 function setupPrayerRequest() {
   var form = $('prayerRequestForm'); if (!form) return;
+  var recordBtn = $('prRecordBtn'), stopBtn = $('prStopBtn');
+  var voiceSupported = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+    typeof MediaRecorder !== 'undefined');
+  if (recordBtn && !voiceSupported) {
+    recordBtn.disabled = true;
+    prVoiceStatus('Voice recording is not supported on this phone/browser. Please type your request or upload a letter. · ಈ ಫೋನ್‌ನಲ್ಲಿ ಧ್ವನಿ ರೆಕಾರ್ಡಿಂಗ್ ಬೆಂಬಲವಿಲ್ಲ. ದಯವಿಟ್ಟು ಬರೆಯಿರಿ ಅಥವಾ ಪತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.');
+  }
+  if (recordBtn) recordBtn.addEventListener('click', function () {
+    if (!voiceSupported) return;
+    prClearVoice();
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      prVoice.stream = stream; prVoice.chunks = [];
+      var mime = '';
+      ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].forEach(function (m) {
+        if (!mime && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) mime = m;
+      });
+      prVoice.recorder = mime ? new MediaRecorder(stream, { mimeType: mime })
+                               : new MediaRecorder(stream);
+      prVoice.recorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size) prVoice.chunks.push(ev.data);
+      };
+      prVoice.recorder.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        var type = (prVoice.recorder && prVoice.recorder.mimeType) || mime || 'audio/webm';
+        var blob = new Blob(prVoice.chunks, { type: type });
+        if (!blob.size) { prVoiceStatus('Recording empty. Please try again. · ರೆಕಾರ್ಡಿಂಗ್ ಖಾಲಿ ಇದೆ.'); return; }
+        if (blob.size > PR_VOICE_MAX_BYTES) {
+          prVoiceStatus('Recording too large. Please record a shorter prayer. · ರೆಕಾರ್ಡಿಂಗ್ ತುಂಬಾ ದೊಡ್ಡದು.', true);
+          return;
+        }
+        prVoice.blob = blob;
+        prVoice.url = URL.createObjectURL(blob);
+        var audio = $('prVoiceAudio');
+        audio.src = prVoice.url; audio.hidden = false;
+        $('prVoiceDeleteBtn').hidden = false;
+        prVoiceStatus('✓ Voice recorded (' + prFmtSize(blob.size) + '). Tap play to listen, or Delete to record again. · ಧ್ವನಿ ರೆಕಾರ್ಡ್ ಆಗಿದೆ.');
+      };
+      prVoice.startedAt = Date.now();
+      prVoice.recorder.start();
+      recordBtn.hidden = true; stopBtn.hidden = false;
+      prVoiceStatus('🔴 Recording… 0:00 / 2:00 — tap Stop when finished. · ರೆಕಾರ್ಡ್ ಆಗುತ್ತಿದೆ…');
+      prVoice.timer = setInterval(function () {
+        var elapsed = Date.now() - prVoice.startedAt;
+        var sec = Math.floor(elapsed / 1000);
+        prVoiceStatus('🔴 Recording… ' + Math.floor(sec / 60) + ':' +
+          ('0' + (sec % 60)).slice(-2) + ' / 2:00 — tap Stop when finished. · ರೆಕಾರ್ಡ್ ಆಗುತ್ತಿದೆ…');
+        if (elapsed >= PR_VOICE_MAX_MS) prStopRecording();
+      }, 500);
+    }).catch(function () {
+      prVoiceStatus('Microphone permission denied. Please allow microphone, or type/upload instead. · ಮೈಕ್ರೋಫೋನ್ ಅನುಮತಿ ನೀಡಿ, ಅಥವಾ ಬರೆಯಿರಿ/ಪತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.');
+    });
+  });
+  if (stopBtn) stopBtn.addEventListener('click', prStopRecording);
+  if ($('prVoiceDeleteBtn')) $('prVoiceDeleteBtn').addEventListener('click', prClearVoice);
+  if ($('prLetter')) $('prLetter').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    prClearLetter();
+    if (!file) return;
+    var okType = /^image\//.test(file.type || '') || file.type === 'application/pdf';
+    if (!okType) { prStatus('Letter must be a photo/image or PDF. · ಪತ್ರ ಫೋಟೋ ಅಥವಾ PDF ಆಗಿರಬೇಕು.', true); return; }
+    if (file.size > PR_LETTER_MAX_BYTES) {
+      prStatus('Letter too large (max 5 MB). Please choose a smaller photo/PDF. · ಪತ್ರ ತುಂಬಾ ದೊಡ್ಡದು (ಗರಿಷ್ಠ 5 MB).', true);
+      return;
+    }
+    prLetterFile = file;
+    $('prLetterName').textContent = '📎 ' + file.name + ' (' + prFmtSize(file.size) + ')';
+    $('prLetterPreview').hidden = false;
+    if (/^image\//.test(file.type || '')) {
+      $('prLetterImg').src = URL.createObjectURL(file);
+      $('prLetterImg').hidden = false;
+    }
+    prStatus('');
+  });
+  if ($('prLetterRemoveBtn')) $('prLetterRemoveBtn').addEventListener('click', prClearLetter);
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var name = $('prName').value.trim();
@@ -2688,18 +2806,32 @@ function setupPrayerRequest() {
     if (name.length < 2) { prStatus('Enter your name. · ಹೆಸರು ನಮೂದಿಸಿ.', true); $('prName').focus(); return; }
     if (!validMobile(mobile)) { prStatus('Enter correct 10-digit mobile number. · ಸರಿಯಾದ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.', true); $('prMobile').focus(); return; }
     if (email && !validEmail(email)) { prStatus('Enter a correct email, or leave it empty.', true); $('prEmail').focus(); return; }
-    if (request.length < 3) { prStatus('Please write your prayer request. · ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ ಬರೆಯಿರಿ.', true); $('prRequest').focus(); return; }
+    if (request.length < 3 && !prVoice.blob && !prLetterFile) {
+      prStatus('Please write, record voice, or upload a letter. · ಬರೆಯಿರಿ, ಧ್ವನಿ ರೆಕಾರ್ಡ್ ಮಾಡಿ, ಅಥವಾ ಪತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.', true);
+      $('prRequest').focus(); return;
+    }
+    if (prVoice.recorder && prVoice.recorder.state === 'recording') {
+      prStatus('Please tap Stop to finish recording first. · ಮೊದಲು Stop ಒತ್ತಿ.', true); return;
+    }
     var btn = $('prSubmit'); btn.disabled = true;
     prStatus('Sending prayer request… · ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…');
-    registerApi({ action: 'prayerRequest', name: name, mobile: mobile, email: email,
-                  request: request, share: $('prShare').value }).then(function (r) {
+    var jobs = [];
+    if (prVoice.blob) {
+      var ext = /mp4|m4a/.test(prVoice.blob.type) ? 'm4a' : /ogg/.test(prVoice.blob.type) ? 'ogg' : 'webm';
+      var voiceFile = new File([prVoice.blob], 'prayer-voice.' + ext, { type: prVoice.blob.type || 'audio/webm' });
+      jobs.push(prFileToAttachment(voiceFile, 'voice'));
+    }
+    if (prLetterFile) jobs.push(prFileToAttachment(prLetterFile, 'letter'));
+    Promise.all(jobs).then(function (attachments) {
+      return registerApi({ action: 'prayerRequest', name: name, mobile: mobile, email: email,
+                    request: request, share: $('prShare').value, attachments: attachments });
+    }).then(function (r) {
       btn.disabled = false;
       if (r && r.ok) {
-        form.reset();
+        form.reset(); prClearVoice(); prClearLetter();
         prStatus('✓ Prayer request sent. We will pray for you. God bless you! · ಪ್ರಾರ್ಥನೆ ವಿನಂತಿ ಕಳುಹಿಸಲಾಗಿದೆ. ನಿಮಗಾಗಿ ಪ್ರಾರ್ಥಿಸುತ್ತೇವೆ!', false);
         toast('Prayer request sent ✓');
       } else if (r && /unknown action/i.test(r.error || '')) {
-        /* Backend not redeployed yet: keep the typed text so nothing is lost. */
         prStatus('Prayer request could not be sent yet — church backend update is pending. ' +
           'Your text is kept here; please try again later. · ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', true);
       } else {
