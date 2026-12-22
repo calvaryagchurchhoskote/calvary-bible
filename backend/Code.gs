@@ -8,7 +8,10 @@
  *   verifyOtp  {email, otp}                 -> {verificationToken}
  *   register   {name,mobile,email,address,age,dob,baptism,baptismDate,
  *               familyCount,familyNames,prayer,verificationToken}
- *   prayerRequest {name,mobile,email,request,share}
+ *   prayerRequest {name,mobile,email,request,share,attachments?}
+ *              attachments: [{kind:'voice'|'letter',name,mime,base64}]
+ *              saved to Drive folder 'Calvary Bible Prayer Requests';
+ *              links stored in PrayerRequests Voice/Letter Link columns.
  *   adminList  {password}                   -> {believers:[...], prayerRequests:[...]}
  *   tts        {text,lang,gender}           -> {audioBase64,mime}
  *              AI natural voice proxy (Google Cloud Text-to-Speech).
@@ -44,7 +47,9 @@ var TOKEN_EXPIRY_MS = 30 * 60 * 1000;    // 30 minutes
 var BELIEVER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Address', 'Age',
   'Baptism', 'Baptism Date', 'Family Members', 'Family Names', 'Prayer Request',
   'Date of Birth']; // Date of Birth appended at end: existing rows stay valid
-var PRAYER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Request', 'Share with Church'];
+var PRAYER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Request', 'Share with Church',
+  'Voice Link', 'Letter Link']; // Voice/Letter appended: existing rows stay valid
+var PRAYER_DRIVE_FOLDER = 'Calvary Bible Prayer Requests';
 var OTP_HEADERS = ['Email', 'OTP Hash', 'Created At', 'Expires At', 'Attempts', 'Last Sent At'];
 
 /* Run ONCE in the editor after replacing the placeholder, then delete the
@@ -304,22 +309,81 @@ function register_(body) {
 
 /* ---------------- prayer requests ---------------- */
 
+/* Run ONCE in the Apps Script editor (select authorizePrayerUploads,
+   click Run) to grant Drive permission for saving prayer voice/letter
+   files. Approve the authorization prompt. Do NOT run setAdminPassword. */
+function authorizePrayerUploads() {
+  var folder = prayerDriveFolder_();
+  Logger.log('Prayer uploads Drive authorization OK: ' + folder.getName());
+}
+function prayerDriveFolder_() {
+  var folders = DriveApp.getFoldersByName(PRAYER_DRIVE_FOLDER);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(PRAYER_DRIVE_FOLDER);
+}
+function savePrayerAttachment_(att, personName) {
+  if (!att || !att.base64) return '';
+  var kind = String(att.kind || '');
+  var mime = String(att.mime || 'application/octet-stream').toLowerCase();
+  var maxBytes = kind === 'voice' ? 4 * 1024 * 1024 : 5 * 1024 * 1024;
+  if (kind === 'voice' && mime.indexOf('audio/') !== 0) {
+    throw new Error('Voice file must be audio.');
+  }
+  if (kind === 'letter' && mime.indexOf('image/') !== 0 && mime !== 'application/pdf') {
+    throw new Error('Letter must be an image or PDF.');
+  }
+  if (kind !== 'voice' && kind !== 'letter') return '';
+  /* base64 length check before decoding (approx decoded size). */
+  if (String(att.base64).length > Math.ceil(maxBytes * 4 / 3) + 1024) {
+    throw new Error(kind === 'voice' ? 'Voice recording too large.'
+                                      : 'Letter too large (max 5 MB).');
+  }
+  var bytes = Utilities.base64Decode(String(att.base64));
+  if (bytes.length > maxBytes) {
+    throw new Error(kind === 'voice' ? 'Voice recording too large.'
+                                      : 'Letter too large (max 5 MB).');
+  }
+  var safeName = String(att.name || (kind + '.bin')).replace(/[^\w.\- ]+/g, '_').slice(0, 80);
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
+  var fileName = stamp + ' - ' + String(personName || 'Prayer').replace(/[^\w\- ]+/g, '_').slice(0, 40) +
+    ' - ' + kind + ' - ' + safeName;
+  var blob = Utilities.newBlob(bytes, mime, fileName);
+  var file = prayerDriveFolder_().createFile(blob);
+  /* Not shared publicly: link opens for the church account/admin signed
+     in with the Drive owner account. */
+  return file.getUrl();
+}
 function prayerRequest_(body) {
   var name = clip(body.name, 100);
   var mobile = normMobile(body.mobile);
   var email = cleanEmail(body.email);
   var request = clip(body.request, 1000);
+  var attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 2) : [];
   if (name.length < 2) return { ok: false, error: 'Enter your name.' };
   if (!/^[6-9]\d{9}$/.test(mobile)) return { ok: false, error: 'Enter correct 10-digit mobile number.' };
   if (email && !validEmail(email)) return { ok: false, error: 'Enter a correct email ID, or leave it empty.' };
-  if (request.length < 3) return { ok: false, error: 'Please write your prayer request.' };
+  if (request.length < 3 && !attachments.length) {
+    return { ok: false, error: 'Please write, record voice, or upload a letter.' };
+  }
   var share = clip(body.share, 5) === 'No' ? 'No' : 'Yes';
+  var voiceLink = '', letterLink = '';
+  try {
+    attachments.forEach(function (att) {
+      var url = savePrayerAttachment_(att, name);
+      if (att.kind === 'voice') voiceLink = url;
+      if (att.kind === 'letter') letterLink = url;
+    });
+  } catch (err) {
+    Logger.log('prayer attachment error: ' + sanitizeDebug_(err));
+    return { ok: false, error: sanitizeDebug_(err) ||
+      'Could not save voice/letter. Please try again.' };
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sheets = ensureSheets_();
-    sheets.prayers.appendRow([new Date(), name, mobile, email, request, share]);
-    return { ok: true };
+    sheets.prayers.appendRow([new Date(), name, mobile, email, request, share,
+                              voiceLink, letterLink]);
+    return { ok: true, voiceLink: voiceLink, letterLink: letterLink };
   } finally {
     lock.releaseLock();
   }
@@ -461,7 +525,8 @@ function adminList_(body) {
           ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
           : String(r[0] || ''),
         name: String(r[1] || ''), mobile: String(r[2] || ''), email: String(r[3] || ''),
-        request: String(r[4] || ''), share: String(r[5] || '')
+        request: String(r[4] || ''), share: String(r[5] || ''),
+        voiceLink: String(r[6] || ''), letterLink: String(r[7] || '')
       };
     }).reverse(); // newest first
   }
