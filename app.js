@@ -1534,7 +1534,7 @@ function setupRegister() {
         regStatus('✓ Registration successful. God bless you! Now login with your email OTP. · ನೋಂದಣಿ ಯಶಸ್ವಿಯಾಗಿದೆ. ಈಗ ಲಾಗಿನ್ ಮಾಡಿ.', false);
         toast('Registration successful ✓');
         if ($('loginEmail')) $('loginEmail').value = email;
-        setTimeout(function () { openOverlay('loginOverlay'); }, 900);
+        setTimeout(function () { closeRegisterOverlay(); applyAuthGate(); openOverlay('loginOverlay'); }, 900);
       } else {
         regStatus((r && r.error) || 'Registration failed. Try again.', true);
       }
@@ -1612,7 +1612,7 @@ function renderNotices() {
   }).join('');
 }
 function fetchNotices() {
-  if (!REGISTER_API_URL) return Promise.resolve();
+  if (!REGISTER_API_URL || !hasBelieverSession()) return Promise.resolve();
   return registerApi({ action: 'listNotices' }).then(function (r) {
     if (r && r.ok && Array.isArray(r.notices)) {
       accountState.notices = r.notices;
@@ -1656,9 +1656,43 @@ function renderAccount() {
 }
 function openOverlay(id) { var el = $(id); if (el) el.hidden = false; }
 function closeOverlay(id) { var el = $(id); if (el) el.hidden = true; }
+
+function hasBelieverSession() {
+  return !!(accountState.session && accountState.session.token &&
+    accountState.session.profile);
+}
+function applyAuthGate() {
+  var locked = !hasBelieverSession();
+  document.body.classList.toggle('auth-locked', locked);
+  var note = $('gateOfflineNote');
+  if (note) note.hidden = !(locked && navigator.onLine === false);
+  if (!locked) { closeOverlay('loginOverlay'); closeRegisterOverlay(); }
+  return !locked;
+}
+function openRegisterOverlay() {
+  var card = $('registerCard'), body = $('registerOverlayBody');
+  if (card && body && card.parentNode !== body) body.appendChild(card);
+  var form = $('registerForm'), toggle = $('registerToggle');
+  if (form) form.hidden = false;
+  if (toggle) toggle.setAttribute('aria-expanded', 'true');
+  openOverlay('registerOverlay');
+}
+function closeRegisterOverlay() {
+  closeOverlay('registerOverlay');
+  var card = $('registerCard'), home = $('registerCardHome');
+  if (card && home && card.parentNode !== home.parentNode) {
+    home.parentNode.insertBefore(card, home.nextSibling);
+  }
+}
 function setupAccount() {
   accountState.session = lsGet('calvaryBible.session', null);
-  renderAccount(); renderBell();
+  renderAccount(); renderBell(); applyAuthGate();
+  if ($('gateRegisterBtn')) $('gateRegisterBtn').addEventListener('click', openRegisterOverlay);
+  if ($('gateLoginBtn')) $('gateLoginBtn').addEventListener('click', function () { renderAccount(); openOverlay('loginOverlay'); });
+  if ($('registerClose')) $('registerClose').addEventListener('click', closeRegisterOverlay);
+  if ($('registerOverlay')) $('registerOverlay').addEventListener('click', function (e) { if (e.target === $('registerOverlay')) closeRegisterOverlay(); });
+  window.addEventListener('online', applyAuthGate);
+  window.addEventListener('offline', applyAuthGate);
   var bell = $('bellBtn');
   if (bell) bell.addEventListener('click', function () {
     openOverlay('notifOverlay');
@@ -1704,7 +1738,7 @@ function setupAccount() {
       if (r && r.ok && r.profile) {
         accountState.session = { token: r.sessionToken, profile: r.profile };
         lsSet('calvaryBible.session', accountState.session);
-        renderAccount(); pingApp();
+        renderAccount(); applyAuthGate(); pingApp(); fetchNotices();
         loginStatus('✓ Login successful. God bless you!', false);
         toast('Welcome, ' + (r.profile.name || '') + ' 🙏');
       } else {
@@ -1717,7 +1751,7 @@ function setupAccount() {
     if (tok) registerApi({ action: 'logoutSession', sessionToken: tok }).catch(function () {});
     accountState.session = null;
     try { localStorage.removeItem('calvaryBible.session'); } catch (e) {}
-    renderAccount(); loginStatus('Logged out.', false);
+    renderAccount(); closeOverlay('loginOverlay'); applyAuthGate(); loginStatus('Logged out.', false);
   });
   /* Auto-login: silently validate the saved device session on open.
      Network failure keeps the login (offline); only a clear server
@@ -1728,13 +1762,13 @@ function setupAccount() {
       if (r && r.ok && r.profile) {
         accountState.session.profile = r.profile;
         lsSet('calvaryBible.session', accountState.session);
-        renderAccount();
+        renderAccount(); applyAuthGate();
       } else if (r && !r.ok) {
         accountState.session = null;
         try { localStorage.removeItem('calvaryBible.session'); } catch (e) {}
-        renderAccount();
+        renderAccount(); applyAuthGate();
       }
-    }).catch(function () { /* offline: stay logged in */ });
+    }).catch(function () { /* offline: stay logged in */ applyAuthGate(); });
   }
   pingApp();
   fetchNotices();
@@ -1865,6 +1899,8 @@ function showView(name, skipScroll) {
   if (!skipScroll) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function openRegister() {
+  if (!hasBelieverSession()) { openRegisterOverlay(); return; }
+  closeRegisterOverlay();
   /* Register form lives at the bottom of the Bible view; expand + scroll to it
      (register-card has scroll-margin-top for the frozen header). */
   if (currentView !== 'bible') showView('bible', true);

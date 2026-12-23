@@ -13,9 +13,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
-<body>
+<body class="auth-locked">
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
   <div class="splash-frame">
     <span class="splash-corner tl" aria-hidden="true"></span><span class="splash-corner tr" aria-hidden="true"></span>
@@ -61,6 +61,25 @@
       <p class="splash-church">Calvary AG Church, Hoskote<br><span lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</span></p>
       <p class="splash-tap">Tap to open · <span lang="kn">ತೆರೆಯಲು ಒತ್ತಿ</span></p>
     </div>
+  </div>
+</div>
+<div id="authGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+  <div class="auth-gate-card">
+    <img class="auth-gate-icon" src="icons/icon-192.png" alt="" width="72" height="72">
+    <p class="auth-gate-church">✝ Calvary AG Church, Hoskote</p>
+    <p class="auth-gate-church-kn" lang="kn">ಕ್ಯಾಲ್ವರಿ ಎಜಿ ಚರ್ಚ್, ಹೊಸಕೋಟೆ</p>
+    <h2 id="authGateTitle">Calvary Bible</h2>
+    <p class="auth-gate-note">Register and login to open the Bible app. Login stays on this phone until you logout.<br><span lang="kn">ಬೈಬಲ್ ಆ್ಯಪ್ ತೆರೆಯಲು ನೋಂದಾಯಿಸಿ ಮತ್ತು ಲಾಗಿನ್ ಮಾಡಿ.</span></p>
+    <button id="gateRegisterBtn" class="reg-btn primary auth-gate-btn" type="button">✝ Register as Believer · <span lang="kn">ನೋಂದಾಯಿಸಿ</span></button>
+    <button id="gateLoginBtn" class="reg-btn secondary auth-gate-btn" type="button">👤 Believer Login · <span lang="kn">ಲಾಗಿನ್</span></button>
+    <p id="gateOfflineNote" class="auth-gate-offline" hidden>Internet is needed for first registration / login. Please connect and try again. · <span lang="kn">ಮೊದಲ ನೋಂದಣಿ / ಲಾಗಿನ್‌ಗೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು.</span></p>
+  </div>
+</div>
+<div id="registerOverlay" class="overlay auth-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="registerOverlayTitle">
+    <div class="sheet-head"><h2 id="registerOverlayTitle">✝ Register as Believer</h2>
+    <button id="registerClose" class="sheet-close" type="button" aria-label="Close registration">✕</button></div>
+    <div class="sheet-body" id="registerOverlayBody"></div>
   </div>
 </div>
 <header class="app-header">
@@ -320,6 +339,7 @@
   </nav>
 
 
+  <div id="registerCardHome"></div>
   <section id="registerCard" class="register-card bible-only" aria-label="Believer registration">
     <button id="registerToggle" class="register-toggle" type="button" aria-expanded="false">
       ✝ Register as Believer · <span lang="kn">ವಿಶ್ವಾಸಿಯಾಗಿ ನೋಂದಾಯಿಸಿ</span>
@@ -423,7 +443,7 @@
   </div>
 </div>
 
-<div id="loginOverlay" class="overlay" hidden>
+<div id="loginOverlay" class="overlay auth-overlay" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="sheet-head"><h2 id="loginTitle">👤 Believer Login · <span lang="kn">ವಿಶ್ವಾಸಿ ಲಾಗಿನ್</span></h2>
     <button id="loginClose" class="sheet-close" type="button" aria-label="Close login">✕</button></div>
@@ -488,6 +508,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=21"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

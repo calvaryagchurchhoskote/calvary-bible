@@ -542,3 +542,20 @@ main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox
 #profileDetails .label{font-weight:700;color:var(--maroon)}
 #loginForm label{display:flex;flex-direction:column;gap:6px;font-weight:700;color:var(--maroon-dark);margin-bottom:12px}
 #loginForm input{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink)}
+
+/* v23: register + login gate (no guest) */
+body.auth-locked{overflow:hidden}
+body.auth-locked .app-header,body.auth-locked main,body.auth-locked #bottomNav,body.auth-locked .floating-actions{visibility:hidden}
+.auth-gate{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:18px;background:linear-gradient(160deg,var(--maroon) 0%,var(--maroon-dark) 100%)}
+body:not(.auth-locked) .auth-gate{display:none}
+.auth-gate-card{width:min(430px,100%);background:var(--cream);border:2px solid var(--gold);border-radius:22px;padding:28px 22px calc(24px + env(safe-area-inset-bottom));text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.auth-gate-icon{border-radius:18px;box-shadow:var(--shadow)}
+.auth-gate-church{margin:14px 0 0;font-weight:800;color:var(--maroon)}
+.auth-gate-church-kn{margin:2px 0 0;color:var(--muted)}
+.auth-gate-card h2{margin:10px 0 0;font-family:Georgia,"Times New Roman","Noto Serif Kannada",serif;font-size:2rem;color:var(--maroon-dark)}
+.auth-gate-note{line-height:1.6;color:var(--ink);margin:12px 0 20px}
+.auth-gate-btn{display:block;width:100%;margin-top:12px;min-height:54px;font-size:1.02rem}
+.auth-gate-offline{margin:16px 0 0;line-height:1.55;color:#8a1f1f;font-weight:700}
+.auth-overlay{z-index:160}
+#registerOverlayBody .register-card{margin:0}
+#registerOverlayBody .register-toggle{display:none}
