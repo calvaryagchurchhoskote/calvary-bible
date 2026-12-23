@@ -12,7 +12,19 @@
  *              attachments: [{kind:'voice'|'letter',name,mime,base64}]
  *              saved to Drive folder 'Calvary Bible Prayer Requests';
  *              links stored in PrayerRequests Voice/Letter Link columns.
- *   adminList  {password}                   -> {believers:[...], prayerRequests:[...]}
+ *   adminList  {password}                   -> {believers, prayerRequests,
+ *              stats, notices, adminNotifications, unreadCount}
+ *   listNotices {}                          -> {notices:[...]} (believers)
+ *   adminSendNotice {password,title,message}-> post notice to all believers
+ *   adminMarkNotifsRead {password}          -> mark admin notifications read
+ *   loginSendOtp {email}                    -> OTP only if email registered
+ *   loginVerify {email,otp,deviceId}        -> {sessionToken, profile}
+ *              Session stays logged in on that device for 1 year,
+ *              refreshed on use; OTP again only after logout/revoke.
+ *   validateSession {sessionToken}          -> {profile} (auto-login)
+ *   logoutSession {sessionToken}            -> revoke that device session
+ *   appPing {deviceId,installed,platform,email?} -> install/usage counting
+ *              (anonymous device id; counts start when v21 goes live)
  *   tts        {text,lang,gender}           -> {audioBase64,mime}
  *              AI natural voice proxy (Google Cloud Text-to-Speech).
  *              Requires Script Property GOOGLE_TTS_API_KEY (set in
@@ -51,6 +63,12 @@ var PRAYER_HEADERS = ['Date', 'Name', 'Mobile', 'Email', 'Request', 'Share with 
   'Voice Link', 'Letter Link']; // Voice/Letter appended: existing rows stay valid
 var PRAYER_DRIVE_FOLDER = 'Calvary Bible Prayer Requests';
 var OTP_HEADERS = ['Email', 'OTP Hash', 'Created At', 'Expires At', 'Attempts', 'Last Sent At'];
+var NOTICE_HEADERS = ['ID', 'Date', 'Title', 'Message'];
+var DEVICE_HEADERS = ['Device ID', 'First Seen', 'Last Seen', 'Installed',
+  'Installed At', 'Platform', 'Believer Email'];
+var SESSION_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000; // believer login stays 1 year
+var SESSION_HEADERS = ['Token Hash', 'Email', 'Created At', 'Expires At',
+  'Last Used At', 'Device ID'];
 
 /* Run ONCE in the editor after replacing the placeholder, then delete the
    password from here. Do not deploy with a real password in this function. */
@@ -81,6 +99,14 @@ function doPost(e) {
     if (action === 'register') return json_(register_(body));
     if (action === 'prayerRequest') return json_(prayerRequest_(body));
     if (action === 'adminList') return json_(adminList_(body));
+    if (action === 'listNotices') return json_(listNotices_());
+    if (action === 'adminSendNotice') return json_(adminSendNotice_(body));
+    if (action === 'adminMarkNotifsRead') return json_(adminMarkNotifsRead_(body));
+    if (action === 'loginSendOtp') return json_(loginSendOtp_(body));
+    if (action === 'loginVerify') return json_(loginVerify_(body));
+    if (action === 'appPing') return json_(appPing_(body));
+    if (action === 'validateSession') return json_(validateSession_(body));
+    if (action === 'logoutSession') return json_(logoutSession_(body));
     if (action === 'tts') return json_(tts_(body));
     return json_({ ok: false, error: 'Unknown action.' });
   } catch (err) {
@@ -124,7 +150,14 @@ function ensureSheets_() {
   ensureHeaders_(otps, OTP_HEADERS);
   var prayers = ss.getSheetByName('PrayerRequests') || ss.insertSheet('PrayerRequests');
   ensureHeaders_(prayers, PRAYER_HEADERS);
-  return { believers: believers, otps: otps, prayers: prayers };
+  var notices = ss.getSheetByName('Notices') || ss.insertSheet('Notices');
+  ensureHeaders_(notices, NOTICE_HEADERS);
+  var devices = ss.getSheetByName('Devices') || ss.insertSheet('Devices');
+  ensureHeaders_(devices, DEVICE_HEADERS);
+  var sessions = ss.getSheetByName('Sessions') || ss.insertSheet('Sessions');
+  ensureHeaders_(sessions, SESSION_HEADERS);
+  return { believers: believers, otps: otps, prayers: prayers,
+           notices: notices, devices: devices, sessions: sessions };
 }
 
 function secret_(key) {
@@ -153,7 +186,7 @@ function clip(v, max) { return String(v == null ? '' : v).trim().slice(0, max); 
 
 /* ---------------- OTP ---------------- */
 
-function sendOtp_(body) {
+function sendOtp_(body, purpose) {
   var email = cleanEmail(body.email);
   if (!validEmail(email)) return { ok: false, error: 'Enter a correct email ID.' };
 
@@ -180,8 +213,9 @@ function sendOtp_(body) {
     MailApp.sendEmail({
       to: email,
       name: CHURCH_NAME,
-      subject: 'Your Calvary Bible registration OTP: ' + otp,
-      body: 'Praise the Lord!\n\nYour OTP for Calvary Bible believer registration is: ' + otp +
+      subject: 'Your Calvary Bible ' + (purpose === 'login' ? 'login' : 'registration') + ' OTP: ' + otp,
+      body: 'Praise the Lord!\n\nYour OTP for Calvary Bible believer ' +
+            (purpose === 'login' ? 'login' : 'registration') + ' is: ' + otp +
             '\nIt is valid for 10 minutes. Do not share it with anyone.\n\n' +
             'ದೇವರಿಗೆ ಸ್ತೋತ್ರ! ನಿಮ್ಮ OTP: ' + otp + ' (10 ನಿಮಿಷ ಮಾತ್ರ)\n\n— ' + CHURCH_NAME
     });
@@ -201,7 +235,7 @@ function findOtpRow_(sheet, email) {
   return -1;
 }
 
-function verifyOtp_(body) {
+function verifyOtpCore_(body) {
   var email = cleanEmail(body.email);
   var otp = String(body.otp || '').replace(/\D/g, '');
   if (!validEmail(email) || otp.length !== 6) {
@@ -229,14 +263,19 @@ function verifyOtp_(body) {
     // One-time use: clear the OTP.
     sheets.otps.getRange(row, 2).setValue('');
     sheets.otps.getRange(row, 4).setValue(0);
-    return { ok: true, verificationToken: makeToken_(email) };
+    return { ok: true, email: email };
   } finally {
     lock.releaseLock();
   }
 }
 
-function makeToken_(email) {
-  var payload = email + '|' + (Date.now() + TOKEN_EXPIRY_MS);
+function verifyOtp_(body) {
+  var r = verifyOtpCore_(body);
+  if (!r.ok) return r;
+  return { ok: true, verificationToken: makeToken_(r.email) };
+}
+function makeToken_(email, expiryMs) {
+  var payload = email + '|' + (Date.now() + (expiryMs || TOKEN_EXPIRY_MS));
   var sig = hmacHex(payload, secret_('TOKEN_SECRET'));
   return Utilities.base64EncodeWebSafe(payload) + '.' + sig;
 }
@@ -483,17 +522,268 @@ function tts_(body) {
   return { ok: false, error: 'AI voice unavailable', code: 'TTS_ERROR', debug: debug };
 }
 
-/* ---------------- admin ---------------- */
 
-function adminList_(body) {
+/* ---------------- believer login (email OTP, registered only) ---------------- */
+
+function findBelieverByEmail_(sheet, email) {
+  var last = sheet.getLastRow();
+  if (last < 2) return null;
+  var rows = sheet.getRange(2, 1, last - 1, BELIEVER_HEADERS.length).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    if (cleanEmail(rows[i][3]) === email) {
+      var r = rows[i];
+      return { name: String(r[1] || ''), mobile: String(r[2] || ''),
+        email: String(r[3] || ''), address: String(r[4] || ''),
+        age: r[5] === '' ? '' : String(r[5]), baptism: String(r[6] || ''),
+        familyCount: r[8] === '' ? '' : String(r[8]),
+        registeredDate: r[0] instanceof Date
+          ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'dd-MM-yyyy')
+          : String(r[0] || '') };
+    }
+  }
+  return null;
+}
+function loginSendOtp_(body) {
+  var email = cleanEmail(body.email);
+  if (!validEmail(email)) return { ok: false, error: 'Enter a correct email ID.' };
+  var sheets = ensureSheets_();
+  if (!findBelieverByEmail_(sheets.believers, email)) {
+    return { ok: false, notRegistered: true,
+      error: 'This email is not registered yet. Please Register as Believer first, then login.' };
+  }
+  return sendOtp_(body, 'login');
+}
+function loginVerify_(body) {
+  var email = cleanEmail(body.email);
+  var sheets = ensureSheets_();
+  var profile = findBelieverByEmail_(sheets.believers, email);
+  if (!profile) {
+    return { ok: false, notRegistered: true,
+      error: 'This email is not registered yet. Please Register as Believer first, then login.' };
+  }
+  var r = verifyOtpCore_(body);
+  if (!r.ok) return r;
+  var token = createSession_(sheets, email, clip(body.deviceId, 80));
+  return { ok: true, sessionToken: token, profile: profile };
+}
+/* Long-lived device session: random token kept only on the believer's
+   device; backend stores only its SHA-256 hash (Sessions tab), 1-year
+   expiry refreshed on use, so login stays across app close/reopen and
+   app updates. OTP is asked again only after explicit logout, revoke,
+   or 1 year without use. */
+function createSession_(sheets, email, deviceId) {
+  var token = Utilities.getUuid() + '.' + Utilities.getUuid() + '.' +
+    Utilities.getUuid();
+  var now = Date.now();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sheets.sessions.appendRow([sha256Hex(token), email, now,
+      now + SESSION_EXPIRY_MS, now, deviceId || '']);
+  } finally { lock.releaseLock(); }
+  return token;
+}
+function findSessionRow_(sheet, token) {
+  if (!token || String(token).length < 20) return -1;
+  var hash = sha256Hex(String(token));
+  var last = sheet.getLastRow();
+  if (last < 2) return -1;
+  var hashes = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < hashes.length; i++) {
+    if (String(hashes[i][0]) === hash) return i + 2;
+  }
+  return -1;
+}
+function validateSession_(body) {
+  var sheets = ensureSheets_();
+  var row = findSessionRow_(sheets.sessions, body.sessionToken);
+  if (row < 0) return { ok: false, error: 'Session not found. Please login again.' };
+  var vals = sheets.sessions.getRange(row, 1, 1, SESSION_HEADERS.length).getValues()[0];
+  var now = Date.now();
+  if (now > Number(vals[3] || 0)) {
+    sheets.sessions.deleteRow(row);
+    return { ok: false, expired: true,
+      error: 'Login expired after long time. Please login again with OTP.' };
+  }
+  var email = cleanEmail(vals[1]);
+  var profile = findBelieverByEmail_(sheets.believers, email);
+  if (!profile) return { ok: false, error: 'Believer not found. Please register.' };
+  /* Refresh at most once a day: extend expiry to 1 year from today. */
+  if (now - Number(vals[4] || 0) > 24 * 60 * 60 * 1000) {
+    sheets.sessions.getRange(row, 4).setValue(now + SESSION_EXPIRY_MS);
+    sheets.sessions.getRange(row, 5).setValue(now);
+  }
+  return { ok: true, profile: profile };
+}
+function logoutSession_(body) {
+  var sheets = ensureSheets_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var row = findSessionRow_(sheets.sessions, body.sessionToken);
+    if (row > 0) sheets.sessions.deleteRow(row);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------------- notices (admin -> believers, in-app) ---------------- */
+
+function readNotices_(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var rows = sheet.getRange(2, 1, last - 1, NOTICE_HEADERS.length).getValues();
+  return rows.map(function (r) {
+    return { id: String(r[0] || ''),
+      ts: r[1] instanceof Date ? r[1].getTime() : Number(r[1] || 0),
+      date: r[1] instanceof Date
+        ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
+        : String(r[1] || ''),
+      title: String(r[2] || ''), message: String(r[3] || '') };
+  }).filter(function (n) { return n.title || n.message; })
+    .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 50);
+}
+function listNotices_() {
+  var sheets = ensureSheets_();
+  return { ok: true, notices: readNotices_(sheets.notices) };
+}
+function checkAdmin_(body) {
   var props = PropertiesService.getScriptProperties();
   var salt = props.getProperty('ADMIN_SALT');
   var hash = props.getProperty('ADMIN_HASH');
-  if (!salt || !hash) return { ok: false, error: 'Admin password not set up yet.' };
+  if (!salt || !hash) return 'Admin password not set up yet.';
   if (sha256Hex(salt + '|' + String(body.password || '')) !== hash) {
-    Utilities.sleep(800); // slow down guessing
-    return { ok: false, error: 'Wrong admin password.' };
+    Utilities.sleep(800);
+    return 'Wrong admin password.';
   }
+  return '';
+}
+function adminSendNotice_(body) {
+  var err = checkAdmin_(body);
+  if (err) return { ok: false, error: err };
+  var title = clip(body.title, 120);
+  var message = clip(body.message, 1000);
+  if (title.length < 2) return { ok: false, error: 'Enter a notice title.' };
+  if (message.length < 2) return { ok: false, error: 'Enter the notice message.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheets = ensureSheets_();
+    var id = 'n' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+    sheets.notices.appendRow([id, new Date(), title, message]);
+    return { ok: true, notices: readNotices_(sheets.notices) };
+  } finally { lock.releaseLock(); }
+}
+function adminMarkNotifsRead_(body) {
+  var err = checkAdmin_(body);
+  if (err) return { ok: false, error: err };
+  PropertiesService.getScriptProperties()
+    .setProperty('ADMIN_NOTIF_SEEN_AT', String(Date.now()));
+  return { ok: true };
+}
+
+/* ---------------- install / usage counting ----------------
+   Anonymous random device id from the app (no name/location). A device
+   counts as "installed" when the app runs as installed PWA (standalone)
+   or fires appinstalled; once installed it stays installed. "Using" =
+   unique devices that opened the app today / last 7 days (IST).
+   Counts begin when this version goes live; earlier installs cannot be
+   counted retroactively. */
+function trackingSince_() {
+  var props = PropertiesService.getScriptProperties();
+  var v = props.getProperty('TRACKING_SINCE');
+  if (!v) { v = String(Date.now()); props.setProperty('TRACKING_SINCE', v); }
+  return Number(v);
+}
+function appPing_(body) {
+  var deviceId = clip(body.deviceId, 80);
+  if (!/^[A-Za-z0-9\-_]{8,80}$/.test(deviceId)) {
+    return { ok: false, error: 'Bad device id.' };
+  }
+  var installed = body.installed === true;
+  var platform = clip(body.platform, 60);
+  var email = cleanEmail(body.email);
+  if (email && !validEmail(email)) email = '';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    trackingSince_();
+    var sheets = ensureSheets_();
+    var now = new Date();
+    var last = sheets.devices.getLastRow();
+    var row = -1;
+    if (last >= 2) {
+      var ids = sheets.devices.getRange(2, 1, last - 1, 1).getValues();
+      for (var i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]) === deviceId) { row = i + 2; break; }
+      }
+    }
+    if (row < 0) {
+      sheets.devices.appendRow([deviceId, now, now, installed ? 'Yes' : 'No',
+        installed ? now : '', platform, email]);
+    } else {
+      var cur = sheets.devices.getRange(row, 1, 1, DEVICE_HEADERS.length).getValues()[0];
+      var wasInstalled = String(cur[3]) === 'Yes';
+      sheets.devices.getRange(row, 3).setValue(now); // Last Seen
+      if (installed && !wasInstalled) {
+        sheets.devices.getRange(row, 4).setValue('Yes');
+        sheets.devices.getRange(row, 5).setValue(now);
+      }
+      if (platform) sheets.devices.getRange(row, 6).setValue(platform);
+      if (email) sheets.devices.getRange(row, 7).setValue(email);
+    }
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+function istDayStartMs_(ms) {
+  var tz = Session.getScriptTimeZone();
+  var d = Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd');
+  return new Date(d + 'T00:00:00+05:30').getTime();
+}
+function deviceStats_(sheet, registeredCount) {
+  var last = sheet.getLastRow();
+  var stats = { installed: 0, activeToday: 0, active7Days: 0, totalDevices: 0,
+    registered: registeredCount,
+    trackingSince: Utilities.formatDate(new Date(trackingSince_()),
+      Session.getScriptTimeZone(), 'dd-MM-yyyy') };
+  if (last < 2) return stats;
+  var rows = sheet.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getValues();
+  var todayStart = istDayStartMs_(Date.now());
+  var weekStart = todayStart - 6 * 86400000;
+  rows.forEach(function (r) {
+    if (!String(r[0] || '')) return;
+    stats.totalDevices++;
+    if (String(r[3]) === 'Yes') stats.installed++;
+    var seen = r[2] instanceof Date ? r[2].getTime() : Number(r[2] || 0);
+    if (seen >= todayStart) stats.activeToday++;
+    if (seen >= weekStart) stats.active7Days++;
+  });
+  return stats;
+}
+function adminNotifications_(believers, prayerRequests) {
+  var seenAt = Number(PropertiesService.getScriptProperties()
+    .getProperty('ADMIN_NOTIF_SEEN_AT') || 0);
+  var items = [];
+  believers.forEach(function (b) {
+    items.push({ type: 'registration', ts: b.ts || 0, date: b.date,
+      title: 'New believer registered', text: b.name + (b.email ? ' · ' + b.email : '') });
+  });
+  prayerRequests.forEach(function (r) {
+    items.push({ type: 'prayer', ts: r.ts || 0, date: r.date,
+      title: 'New prayer request',
+      text: r.name + (r.request ? ' — ' + String(r.request).slice(0, 120) : '') });
+  });
+  items.sort(function (a, b) { return b.ts - a.ts; });
+  items = items.slice(0, 50);
+  var unread = items.filter(function (i) { return i.ts > seenAt; }).length;
+  items.forEach(function (i) { i.unread = i.ts > seenAt; });
+  return { items: items, unread: unread };
+}
+
+/* ---------------- admin ---------------- */
+
+function adminList_(body) {
+  var err = checkAdmin_(body);
+  if (err) return { ok: false, error: err };
   var sheets = ensureSheets_();
   var last = sheets.believers.getLastRow();
   var believers = [];
@@ -501,6 +791,7 @@ function adminList_(body) {
     var rows = sheets.believers.getRange(2, 1, last - 1, BELIEVER_HEADERS.length).getValues();
     believers = rows.map(function (r) {
       return {
+        ts: r[0] instanceof Date ? r[0].getTime() : 0,
         date: r[0] instanceof Date
           ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
           : String(r[0] || ''),
@@ -521,6 +812,7 @@ function adminList_(body) {
     var pRows = sheets.prayers.getRange(2, 1, pLast - 1, PRAYER_HEADERS.length).getValues();
     prayerRequests = pRows.map(function (r) {
       return {
+        ts: r[0] instanceof Date ? r[0].getTime() : 0,
         date: r[0] instanceof Date
           ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
           : String(r[0] || ''),
@@ -530,5 +822,9 @@ function adminList_(body) {
       };
     }).reverse(); // newest first
   }
-  return { ok: true, believers: believers, prayerRequests: prayerRequests };
+  var notifs = adminNotifications_(believers, prayerRequests);
+  return { ok: true, believers: believers, prayerRequests: prayerRequests,
+    stats: deviceStats_(sheets.devices, believers.length),
+    notices: readNotices_(sheets.notices),
+    adminNotifications: notifs.items, unreadCount: notifs.unread };
 }
