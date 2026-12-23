@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
@@ -92,6 +92,12 @@
       <span>Register</span>
     </button>
   </form>
+  <div class="account-bar">
+    <button id="bellBtn" class="account-btn" type="button" aria-label="Notifications">
+      🔔 <span>Notifications</span><span id="bellBadge" class="bell-badge" hidden>0</span>
+    </button>
+    <button id="loginBtn" class="account-btn" type="button">👤 <span id="loginBtnText">Believer Login</span></button>
+  </div>
   <p id="voiceNote" class="voice-note" hidden></p>
   <p id="searchStatus" class="search-status" role="status" aria-live="polite"></p>
 </header>
@@ -406,6 +412,45 @@
   </div>
 </div>
 
+<div id="notifOverlay" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="notifTitle">
+    <div class="sheet-head"><h2 id="notifTitle">🔔 Notifications · <span lang="kn">ಸೂಚನೆಗಳು</span></h2>
+    <button id="notifClose" class="sheet-close" type="button" aria-label="Close notifications">✕</button></div>
+    <div class="sheet-body">
+      <p class="account-note">Church notices appear here when you open the app. · <span lang="kn">ಚರ್ಚ್ ಸೂಚನೆಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.</span></p>
+      <div id="notifList"></div>
+    </div>
+  </div>
+</div>
+
+<div id="loginOverlay" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="sheet-head"><h2 id="loginTitle">👤 Believer Login · <span lang="kn">ವಿಶ್ವಾಸಿ ಲಾಗಿನ್</span></h2>
+    <button id="loginClose" class="sheet-close" type="button" aria-label="Close login">✕</button></div>
+    <div class="sheet-body">
+      <div id="loginFormBox">
+        <p class="account-note">Already registered? Login once with your registered email OTP — login stays on this phone, no need to login again and again. New believer? Please Register first. · <span lang="kn">ನೋಂದಾಯಿತ ಇಮೇಲ್‌ನಿಂದ ಲಾಗಿನ್ ಮಾಡಿ.</span></p>
+        <form id="loginForm" class="feature-form" novalidate>
+          <label>Registered email · <span lang="kn">ನೋಂದಾಯಿತ ಇಮೇಲ್</span>
+            <input id="loginEmail" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></label>
+          <button id="loginSendOtpBtn" class="reg-btn secondary" type="button">Send OTP · <span lang="kn">OTP ಕಳುಹಿಸಿ</span></button>
+          <div id="loginOtpBlock" hidden>
+            <label>OTP (6 digits) · <span lang="kn">OTP ಸಂಖ್ಯೆ</span>
+              <input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
+            <button id="loginVerifyBtn" class="reg-btn primary" type="submit">Login · <span lang="kn">ಲಾಗಿನ್</span></button>
+          </div>
+          <p id="loginStatus" class="register-status" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+      <div id="profileBox" hidden>
+        <p class="profile-hello">Praise the Lord, <strong id="profileName"></strong> 🙏</p>
+        <div id="profileDetails"></div>
+        <button id="logoutBtn" class="reg-btn secondary" type="button">Logout · <span lang="kn">ಲಾಗ್ ಔಟ್</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <div class="floating-actions bible-only" aria-label="Reader quick actions">
@@ -443,6 +488,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

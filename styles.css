@@ -525,3 +525,20 @@ main section,.home-card,.register-card,.daily-hero,#planDetail,#quizBox,#factBox
 .pr-attach audio{width:100%}
 .pr-attach img{max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--border)}
 .pr-file-label{display:flex;flex-direction:column;gap:4px;font-weight:700;color:var(--maroon-dark);font-size:.92rem}
+
+/* v21: notifications + believer login */
+.account-bar{display:flex;gap:8px;justify-content:flex-end;padding:6px 2px 0;flex-wrap:wrap}
+.account-btn{position:relative;border:1px solid var(--gold);background:var(--paper);color:var(--maroon-dark);border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;min-height:40px}
+.account-btn:active{transform:scale(.97)}
+.bell-badge{position:absolute;top:-6px;right:-4px;background:#b3261e;color:#fff;border-radius:999px;min-width:20px;height:20px;line-height:20px;font-size:.72rem;padding:0 5px;text-align:center}
+.account-note{color:var(--muted);line-height:1.5;margin:4px 0 12px}
+.notice-item{border:1px solid var(--border);border-left:5px solid var(--gold);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}
+.notice-item.is-unread{background:var(--selected)}
+.notice-item h3{margin:0 0 4px;color:var(--maroon-dark);font-size:1.02rem}
+.notice-item .notice-date{color:var(--muted);font-size:.82rem;margin:0 0 6px}
+.notice-item p{margin:0;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.profile-hello{font-size:1.1rem;color:var(--maroon-dark)}
+#profileDetails p{margin:6px 0;line-height:1.5}
+#profileDetails .label{font-weight:700;color:var(--maroon)}
+#loginForm label{display:flex;flex-direction:column;gap:6px;font-weight:700;color:var(--maroon-dark);margin-bottom:12px}
+#loginForm input{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink)}

@@ -7,6 +7,10 @@ var REGISTER_API_URL = 'https://script.google.com/macros/s/AKfycbxl5gXd2sZ4FlDCZ
 
 var believers = [];
 var prayerRequests = [];
+var appStats = null;
+var sentNotices = [];
+var adminNotifications = [];
+var adminUnread = 0;
 
 function $(id) { return document.getElementById(id); }
 function esc(v) {
@@ -76,6 +80,10 @@ function loadBelievers(password) {
     if (r && r.ok) {
       believers = Array.isArray(r.believers) ? r.believers : [];
       prayerRequests = Array.isArray(r.prayerRequests) ? r.prayerRequests : [];
+      appStats = r.stats || null;
+      sentNotices = Array.isArray(r.notices) ? r.notices : [];
+      adminNotifications = Array.isArray(r.adminNotifications) ? r.adminNotifications : [];
+      adminUnread = Number(r.unreadCount || 0);
       try { sessionStorage.setItem('calvary-admin-pw', password); } catch (e) {}
       $('loginCard').hidden = true;
       $('panelCard').hidden = false;
@@ -83,6 +91,9 @@ function loadBelievers(password) {
       render(filtered());
       renderBirthdays();
       renderPrayers();
+      renderStats();
+      renderAdminNotifs();
+      renderSentNotices();
     } else {
       try { sessionStorage.removeItem('calvary-admin-pw'); } catch (e) {}
       adminStatus((r && r.error) || 'Wrong password. Try again.', true);
@@ -193,6 +204,61 @@ function renderPrayers() {
   }).join('');
 }
 
+
+function renderStats() {
+  var grid = $('statsGrid'), note = $('statsNote');
+  if (!grid) return;
+  if (!appStats) {
+    grid.innerHTML = '<p class="empty-note">Stats not available yet — redeploy the Apps Script backend (new version), then Refresh.</p>';
+    if (note) note.textContent = '';
+    return;
+  }
+  function card(n, label) {
+    return '<div class="stat-card"><strong>' + esc(n == null ? 0 : n) +
+      '</strong><span>' + label + '</span></div>';
+  }
+  grid.innerHTML =
+    card(appStats.installed, '📱 Installed app (devices)') +
+    card(appStats.activeToday, '🟢 Using today') +
+    card(appStats.active7Days, '📅 Using last 7 days') +
+    card(appStats.totalDevices, '👥 Total devices opened app') +
+    card(appStats.registered, '✝ Registered believers');
+  if (note) note.textContent = 'Counting since tracking started (' +
+    (appStats.trackingSince || '') + '). Installs before this version cannot be counted. ' +
+    '"Installed" = opened the installed app; "Using" = opened the app in that period.';
+}
+function renderAdminNotifs() {
+  var box = $('adminNotifList'); if (!box) return;
+  $('adminNotifCount').textContent = adminUnread ? adminUnread + ' unread' : '';
+  if (!adminNotifications.length) {
+    box.innerHTML = '<p class="empty-note">No notifications yet. New registrations and prayer requests will appear here.</p>';
+    return;
+  }
+  box.innerHTML = adminNotifications.map(function (n) {
+    return '<article class="believer' + (n.unread ? ' notif-unread' : '') + '">' +
+      '<h3>' + (n.type === 'prayer' ? '🙏 ' : '✝ ') + esc(n.title || '') +
+      (n.unread ? ' • NEW' : '') + '</h3>' +
+      '<p class="meta">' + esc(n.date || '') + '</p><p>' + esc(n.text || '') + '</p></article>';
+  }).join('');
+}
+function renderSentNotices() {
+  var box = $('sentNoticeList'); if (!box) return;
+  if (!sentNotices.length) {
+    box.innerHTML = '<p class="empty-note">No notices sent yet.</p>';
+    return;
+  }
+  box.innerHTML = sentNotices.map(function (n) {
+    return '<article class="believer"><h3>📣 ' + esc(n.title || '') + '</h3>' +
+      '<p class="meta">' + esc(n.date || '') + '</p><p>' + esc(n.message || '') + '</p></article>';
+  }).join('');
+}
+function noticeStatus(msg, isError) {
+  var el = $('noticeStatus'); if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('is-error', !!isError);
+  el.classList.toggle('is-ok', !!msg && !isError);
+}
+
 function initAdmin() {
   if (!REGISTER_API_URL) {
     $('adminSoon').hidden = false;
@@ -205,6 +271,42 @@ function initAdmin() {
     loadBelievers(pw);
   });
   $('adminSearch').addEventListener('input', function () { render(filtered()); });
+  if ($('markReadBtn')) $('markReadBtn').addEventListener('click', function () {
+    var pw = sessionPassword(); if (!pw) return;
+    api({ action: 'adminMarkNotifsRead', password: pw }).then(function (r) {
+      if (r && r.ok) {
+        adminUnread = 0;
+        adminNotifications.forEach(function (n) { n.unread = false; });
+        renderAdminNotifs();
+      }
+    }).catch(function () {});
+  });
+  if ($('noticeForm')) $('noticeForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pw = sessionPassword();
+    var title = $('noticeTitle').value.trim();
+    var message = $('noticeMessage').value.trim();
+    if (!pw) { noticeStatus('Please login again.', true); return; }
+    if (title.length < 2) { noticeStatus('Enter a notice title.', true); return; }
+    if (message.length < 2) { noticeStatus('Enter the notice message.', true); return; }
+    $('noticeSendBtn').disabled = true;
+    noticeStatus('Sending notice…');
+    api({ action: 'adminSendNotice', password: pw, title: title, message: message })
+      .then(function (r) {
+        $('noticeSendBtn').disabled = false;
+        if (r && r.ok) {
+          sentNotices = Array.isArray(r.notices) ? r.notices : sentNotices;
+          renderSentNotices();
+          $('noticeTitle').value = ''; $('noticeMessage').value = '';
+          noticeStatus('✓ Notice sent. Believers will see it in 🔔 Notifications when they open the app.', false);
+        } else {
+          noticeStatus((r && r.error) || 'Could not send notice. (If this keeps failing, redeploy the Apps Script backend new version.)', true);
+        }
+      }).catch(function () {
+        $('noticeSendBtn').disabled = false;
+        noticeStatus('Network error. Try again.', true);
+      });
+  });
   $('prayerSearch').addEventListener('input', renderPrayers);
   $('csvBtn').addEventListener('click', downloadCsv);
   $('refreshBtn').addEventListener('click', function () {
@@ -213,7 +315,8 @@ function initAdmin() {
   });
   $('logoutBtn').addEventListener('click', function () {
     try { sessionStorage.removeItem('calvary-admin-pw'); } catch (e) {}
-    believers = []; prayerRequests = [];
+    believers = []; prayerRequests = []; appStats = null;
+    sentNotices = []; adminNotifications = []; adminUnread = 0;
     $('believerList').innerHTML = '';
     $('birthdayList').innerHTML = '';
     $('prayerList').innerHTML = '';

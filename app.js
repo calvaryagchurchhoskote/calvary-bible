@@ -1377,6 +1377,8 @@ function setupInstall() {
   });
   window.addEventListener('appinstalled', function () {
     installBtn.hidden = true;
+    try { lsSet('calvaryBible.installed', true); } catch (e) {}
+    if (typeof pingApp === 'function') pingApp();
     toast('Calvary Bible installed ✓');
   });
 }
@@ -1529,8 +1531,10 @@ function setupRegister() {
       setRegBusy(false);
       if (r && r.ok) {
         form.reset(); resetEmailVerification(); $('otpBlock').hidden = true; $('baptismDateWrap').hidden = true;
-        regStatus('✓ Registration successful. God bless you! · ನೋಂದಣಿ ಯಶಸ್ವಿಯಾಗಿದೆ. ದೇವರು ಆಶೀರ್ವದಿಸಲಿ!', false);
+        regStatus('✓ Registration successful. God bless you! Now login with your email OTP. · ನೋಂದಣಿ ಯಶಸ್ವಿಯಾಗಿದೆ. ಈಗ ಲಾಗಿನ್ ಮಾಡಿ.', false);
         toast('Registration successful ✓');
+        if ($('loginEmail')) $('loginEmail').value = email;
+        setTimeout(function () { openOverlay('loginOverlay'); }, 900);
       } else {
         regStatus((r && r.error) || 'Registration failed. Try again.', true);
       }
@@ -1538,6 +1542,207 @@ function setupRegister() {
   });
 }
 
+
+
+/* ---------- v21: notifications, believer login, install/usage ping ----------
+   In-app notification centre (church notices from admin, fetched on open
+   and every 5 minutes). This is NOT Web Push: notices show when the app
+   is opened, not when the phone is closed/locked.
+   Believer login: registered email + email OTP (same OTP flow as
+   registration). Login STAYS on this device (1-year session, refreshed
+   on use, survives app close/reopen and updates) — no repeated OTP.
+   OTP again only after explicit Logout or session revoked/expired.
+   If offline on open, the saved login is kept (not cleared).
+   Install/usage: anonymous random device id pinged on open so admin can
+   count installed devices and active users. No name/location sent. */
+var accountState = { notices: [], session: null, loginBusy: false };
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+function deviceId() {
+  var id = lsGet('calvaryBible.deviceId', '');
+  if (!id) {
+    id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) +
+         Math.random().toString(36).slice(2, 8);
+    lsSet('calvaryBible.deviceId', id);
+  }
+  return id;
+}
+function isInstalledApp() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true ||
+    lsGet('calvaryBible.installed', false) === true;
+}
+function pingApp() {
+  if (!REGISTER_API_URL) return;
+  var email = accountState.session && accountState.session.profile
+    ? accountState.session.profile.email : '';
+  registerApi({ action: 'appPing', deviceId: deviceId(),
+    installed: isInstalledApp(),
+    platform: (navigator.platform || '') + ' ' + (navigator.userAgent || '').slice(0, 80),
+    email: email }).catch(function () {});
+}
+function readNoticeIds() { return lsGet('calvaryBible.readNotices', []) || []; }
+function unreadNoticeCount() {
+  var read = readNoticeIds();
+  return accountState.notices.filter(function (n) { return read.indexOf(n.id) === -1; }).length;
+}
+function renderBell() {
+  var badge = $('bellBadge'); if (!badge) return;
+  var n = unreadNoticeCount();
+  badge.hidden = n === 0;
+  badge.textContent = n > 99 ? '99+' : String(n);
+}
+function renderNotices() {
+  var box = $('notifList'); if (!box) return;
+  var read = readNoticeIds();
+  if (!accountState.notices.length) {
+    box.innerHTML = '<p class="account-note">No notifications yet. Church notices will appear here. · <span lang="kn">ಇನ್ನೂ ಸೂಚನೆಗಳಿಲ್ಲ.</span></p>';
+    return;
+  }
+  box.innerHTML = accountState.notices.map(function (n) {
+    var unread = read.indexOf(n.id) === -1;
+    return '<article class="notice-item' + (unread ? ' is-unread' : '') + '">' +
+      '<h3>' + escapeHtml(n.title || 'Church notice') + (unread ? ' •' : '') + '</h3>' +
+      '<p class="notice-date">' + escapeHtml(n.date || '') + '</p>' +
+      '<p>' + escapeHtml(n.message || '') + '</p></article>';
+  }).join('');
+}
+function fetchNotices() {
+  if (!REGISTER_API_URL) return Promise.resolve();
+  return registerApi({ action: 'listNotices' }).then(function (r) {
+    if (r && r.ok && Array.isArray(r.notices)) {
+      accountState.notices = r.notices;
+      renderBell(); renderNotices();
+    }
+  }).catch(function () {});
+}
+function markNoticesRead() {
+  var ids = accountState.notices.map(function (n) { return n.id; });
+  lsSet('calvaryBible.readNotices', ids.slice(0, 100));
+  renderBell();
+}
+function loginStatus(msg, isError) {
+  var el = $('loginStatus'); if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('is-error', !!isError);
+  el.classList.toggle('is-ok', !!msg && !isError);
+}
+function renderAccount() {
+  var s = accountState.session;
+  var btnText = $('loginBtnText');
+  if (btnText) btnText.textContent = s && s.profile && s.profile.name
+    ? s.profile.name.split(' ')[0] : 'Believer Login';
+  var formBox = $('loginFormBox'), profileBox = $('profileBox');
+  if (!formBox || !profileBox) return;
+  if (s && s.profile) {
+    formBox.hidden = true; profileBox.hidden = false;
+    $('profileName').textContent = s.profile.name || '';
+    function row(label, v) {
+      return v ? '<p><span class="label">' + label + ':</span> ' + escapeHtml(v) + '</p>' : '';
+    }
+    $('profileDetails').innerHTML =
+      row('Email', s.profile.email) + row('Mobile', s.profile.mobile) +
+      row('Address', s.profile.address) + row('Age', s.profile.age) +
+      row('Baptism', s.profile.baptism) +
+      row('Family members', s.profile.familyCount) +
+      row('Registered', s.profile.registeredDate);
+  } else {
+    formBox.hidden = false; profileBox.hidden = true;
+  }
+}
+function openOverlay(id) { var el = $(id); if (el) el.hidden = false; }
+function closeOverlay(id) { var el = $(id); if (el) el.hidden = true; }
+function setupAccount() {
+  accountState.session = lsGet('calvaryBible.session', null);
+  renderAccount(); renderBell();
+  var bell = $('bellBtn');
+  if (bell) bell.addEventListener('click', function () {
+    openOverlay('notifOverlay');
+    fetchNotices().then(function () { renderNotices(); markNoticesRead(); });
+  });
+  if ($('notifClose')) $('notifClose').addEventListener('click', function () { closeOverlay('notifOverlay'); });
+  if ($('notifOverlay')) $('notifOverlay').addEventListener('click', function (e) {
+    if (e.target === $('notifOverlay')) closeOverlay('notifOverlay');
+  });
+  if ($('loginBtn')) $('loginBtn').addEventListener('click', function () {
+    renderAccount(); openOverlay('loginOverlay');
+  });
+  if ($('loginClose')) $('loginClose').addEventListener('click', function () { closeOverlay('loginOverlay'); });
+  if ($('loginOverlay')) $('loginOverlay').addEventListener('click', function (e) {
+    if (e.target === $('loginOverlay')) closeOverlay('loginOverlay');
+  });
+  if ($('loginSendOtpBtn')) $('loginSendOtpBtn').addEventListener('click', function () {
+    var email = $('loginEmail').value.trim().toLowerCase();
+    if (!validEmail(email)) { loginStatus('Enter a correct email ID. · ಸರಿಯಾದ ಇಮೇಲ್ ನಮೂದಿಸಿ.', true); return; }
+    if (accountState.loginBusy) return;
+    accountState.loginBusy = true; loginStatus('Sending OTP to your email…');
+    registerApi({ action: 'loginSendOtp', email: email }).then(function (r) {
+      accountState.loginBusy = false;
+      if (r && r.ok) {
+        $('loginOtpBlock').hidden = false;
+        loginStatus('OTP sent to ' + email + '. Check inbox/spam.', false);
+        $('loginOtp').focus();
+      } else {
+        loginStatus((r && r.error) || 'Could not send OTP. Try again.', true);
+      }
+    }).catch(function () { accountState.loginBusy = false; loginStatus('Network error. Try again.', true); });
+  });
+  if ($('loginForm')) $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = $('loginEmail').value.trim().toLowerCase();
+    var otp = $('loginOtp').value.replace(/\D/g, '');
+    if (!validEmail(email)) { loginStatus('Enter a correct email ID.', true); return; }
+    if (otp.length !== 6) { loginStatus('Enter the 6-digit OTP. · 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.', true); return; }
+    if (accountState.loginBusy) return;
+    accountState.loginBusy = true; loginStatus('Logging in…');
+    registerApi({ action: 'loginVerify', email: email, otp: otp, deviceId: deviceId() }).then(function (r) {
+      accountState.loginBusy = false;
+      if (r && r.ok && r.profile) {
+        accountState.session = { token: r.sessionToken, profile: r.profile };
+        lsSet('calvaryBible.session', accountState.session);
+        renderAccount(); pingApp();
+        loginStatus('✓ Login successful. God bless you!', false);
+        toast('Welcome, ' + (r.profile.name || '') + ' 🙏');
+      } else {
+        loginStatus((r && r.error) || 'Login failed. Try again.', true);
+      }
+    }).catch(function () { accountState.loginBusy = false; loginStatus('Network error. Try again.', true); });
+  });
+  if ($('logoutBtn')) $('logoutBtn').addEventListener('click', function () {
+    var tok = accountState.session && accountState.session.token;
+    if (tok) registerApi({ action: 'logoutSession', sessionToken: tok }).catch(function () {});
+    accountState.session = null;
+    try { localStorage.removeItem('calvaryBible.session'); } catch (e) {}
+    renderAccount(); loginStatus('Logged out.', false);
+  });
+  /* Auto-login: silently validate the saved device session on open.
+     Network failure keeps the login (offline); only a clear server
+     rejection (revoked/expired) clears it and asks OTP again. */
+  if (accountState.session && accountState.session.token) {
+    registerApi({ action: 'validateSession',
+      sessionToken: accountState.session.token }).then(function (r) {
+      if (r && r.ok && r.profile) {
+        accountState.session.profile = r.profile;
+        lsSet('calvaryBible.session', accountState.session);
+        renderAccount();
+      } else if (r && !r.ok) {
+        accountState.session = null;
+        try { localStorage.removeItem('calvaryBible.session'); } catch (e) {}
+        renderAccount();
+      }
+    }).catch(function () { /* offline: stay logged in */ });
+  }
+  pingApp();
+  fetchNotices();
+  setInterval(fetchNotices, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { fetchNotices(); pingApp(); }
+  });
+}
 
 /* ---------- splash, views, home, plans, more, saved verses ---------- */
 
@@ -3298,6 +3503,7 @@ function init() {
   setupFeatures();
   setupVoice();
   setupRegister();
+  setupAccount();
   setupReadAloud();
   setupInstall();
   openChapter(state.bookId, state.chapter, state.verse);

@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#5b1a24">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=20">
-<link rel="stylesheet" href="admin.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="admin.css?v=21">
 </head>
 <body>
 <header class="app-header">
@@ -44,6 +44,29 @@
         <button id="logoutBtn" class="reg-btn primary" type="button">Logout</button>
       </div>
     </div>
+    <h2 class="admin-section-title">📊 App installs &amp; usage</h2>
+    <div id="statsGrid" class="stats-grid"></div>
+    <p id="statsNote" class="empty-note"></p>
+
+    <h2 class="admin-section-title">🔔 Admin notifications <span id="adminNotifCount" class="count-badge"></span></h2>
+    <div class="panel-actions"><button id="markReadBtn" class="reg-btn secondary" type="button">Mark all read</button></div>
+    <div id="adminNotifList" class="believer-list"></div>
+
+    <h2 class="admin-section-title">📣 Send notice to believers</h2>
+    <form id="noticeForm">
+      <label>Notice title
+        <input id="noticeTitle" type="text" maxlength="120" placeholder="e.g. Sunday service timing">
+      </label>
+      <label>Message
+        <textarea id="noticeMessage" rows="4" maxlength="1000" placeholder="Write the church notice… believers see it in the app 🔔 Notifications"></textarea>
+      </label>
+      <p id="noticeStatus" class="register-status" role="status" aria-live="polite"></p>
+      <button id="noticeSendBtn" class="reg-btn primary" type="submit">Send notice to all believers</button>
+    </form>
+    <h3>Sent notices</h3>
+    <div id="sentNoticeList" class="believer-list"></div>
+
+    <h2 class="admin-section-title">👥 Registered believers</h2>
     <input id="adminSearch" type="search" placeholder="Search name, mobile, email, place…" aria-label="Search believers">
     <p id="panelStatus" class="register-status" role="status" aria-live="polite"></p>
     <div id="believerList" class="believer-list"></div>
@@ -54,6 +77,6 @@
     <div id="prayerList" class="believer-list"></div>
   </section>
 </main>
-<script src="admin.js?v=20"></script>
+<script src="admin.js?v=21"></script>
 </body>
 </html>

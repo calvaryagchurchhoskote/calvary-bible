@@ -19,3 +19,10 @@
 .empty-note{text-align:center;color:var(--muted);padding:24px}
 .admin-section-title{margin-top:26px}
 #prayerSearch{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink);outline:none;width:100%;margin:6px 0 14px}
+
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:6px}
+.stat-card{border:1px solid var(--border);border-radius:14px;padding:14px;background:#fff;text-align:center}
+.stat-card strong{display:block;font-size:1.7rem;color:var(--maroon-dark)}
+.stat-card span{color:var(--muted);font-size:.85rem;font-weight:700}
+.admin-card textarea,#noticeTitle{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink);outline:none;width:100%}
+.notif-unread{border-left:5px solid #b3261e}
