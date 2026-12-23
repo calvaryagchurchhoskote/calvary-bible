@@ -31,8 +31,29 @@ function api(payload) {
     body: JSON.stringify(payload)
   }).then(function (res) { return res.json(); });
 }
+/* Admin stays logged in on this device until explicit Logout (Gangadhara's
+   request, 2026-12-23): password kept in localStorage, not sessionStorage,
+   so it survives app close/reopen. Security note: anyone with this unlocked
+   device/browser can open admin until Logout is tapped — use Logout on
+   shared phones. Password is still only checked by the backend and is
+   never stored in code or sent anywhere except the backend API. */
 function sessionPassword() {
-  try { return sessionStorage.getItem('calvary-admin-pw') || ''; } catch (e) { return ''; }
+  try {
+    var saved = localStorage.getItem('calvary-admin-pw') || '';
+    if (!saved) { /* migrate any old session-only login */
+      saved = sessionStorage.getItem('calvary-admin-pw') || '';
+      if (saved) localStorage.setItem('calvary-admin-pw', saved);
+    }
+    return saved;
+  } catch (e) { return ''; }
+}
+function saveAdminPassword(password) {
+  try { localStorage.setItem('calvary-admin-pw', password); } catch (e) {}
+  try { sessionStorage.removeItem('calvary-admin-pw'); } catch (e) {}
+}
+function clearAdminPassword() {
+  try { localStorage.removeItem('calvary-admin-pw'); } catch (e) {}
+  try { sessionStorage.removeItem('calvary-admin-pw'); } catch (e) {}
 }
 
 function render(list) {
@@ -84,7 +105,7 @@ function loadBelievers(password) {
       sentNotices = Array.isArray(r.notices) ? r.notices : [];
       adminNotifications = Array.isArray(r.adminNotifications) ? r.adminNotifications : [];
       adminUnread = Number(r.unreadCount || 0);
-      try { sessionStorage.setItem('calvary-admin-pw', password); } catch (e) {}
+      saveAdminPassword(password);
       $('loginCard').hidden = true;
       $('panelCard').hidden = false;
       adminStatus('');
@@ -95,7 +116,7 @@ function loadBelievers(password) {
       renderAdminNotifs();
       renderSentNotices();
     } else {
-      try { sessionStorage.removeItem('calvary-admin-pw'); } catch (e) {}
+      clearAdminPassword();
       adminStatus((r && r.error) || 'Wrong password. Try again.', true);
     }
   }).catch(function () {
@@ -314,7 +335,7 @@ function initAdmin() {
     if (pw) loadBelievers(pw);
   });
   $('logoutBtn').addEventListener('click', function () {
-    try { sessionStorage.removeItem('calvary-admin-pw'); } catch (e) {}
+    clearAdminPassword();
     believers = []; prayerRequests = []; appStats = null;
     sentNotices = []; adminNotifications = []; adminUnread = 0;
     $('believerList').innerHTML = '';
