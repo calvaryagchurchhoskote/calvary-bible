@@ -26,3 +26,8 @@
 .stat-card span{color:var(--muted);font-size:.85rem;font-weight:700}
 .admin-card textarea,#noticeTitle{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink);outline:none;width:100%}
 .notif-unread{border-left:5px solid #b3261e}
+
+#deviceSearch{border:1px solid var(--border);border-radius:12px;padding:12px 14px;font:inherit;background:#fff;color:var(--ink);outline:none;width:100%;margin:6px 0 10px}
+.device-filters{margin-bottom:12px}
+.device-filter.is-active{background:var(--maroon);color:#fff}
+.device-card .meta{font-weight:700}

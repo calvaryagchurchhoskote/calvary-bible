@@ -1576,14 +1576,34 @@ function isInstalledApp() {
     window.navigator.standalone === true ||
     lsGet('calvaryBible.installed', false) === true;
 }
-function pingApp() {
+function friendlyPlatform() {
+  var ua = navigator.userAgent || '';
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/i.test(ua)) return 'Android phone';
+  if (/Windows/i.test(ua)) return 'Windows computer';
+  if (/Macintosh|Mac OS/i.test(ua)) return 'Mac computer';
+  return navigator.platform || 'Unknown device';
+}
+function friendlyBrowser() {
+  var ua = navigator.userAgent || '';
+  if (/Edg\//i.test(ua)) return 'Edge';
+  if (/OPR\/|Opera/i.test(ua)) return 'Opera';
+  if (/SamsungBrowser/i.test(ua)) return 'Samsung Internet';
+  if (/CriOS|Chrome\//i.test(ua)) return 'Chrome';
+  if (/FxiOS|Firefox\//i.test(ua)) return 'Firefox';
+  if (/Safari\//i.test(ua)) return 'Safari';
+  return 'Browser';
+}
+function pingApp(countOpen) {
   if (!REGISTER_API_URL) return;
-  var email = accountState.session && accountState.session.profile
-    ? accountState.session.profile.email : '';
+  var profile = accountState.session && accountState.session.profile;
   registerApi({ action: 'appPing', deviceId: deviceId(),
     installed: isInstalledApp(),
-    platform: (navigator.platform || '') + ' ' + (navigator.userAgent || '').slice(0, 80),
-    email: email }).catch(function () {});
+    platform: friendlyPlatform(), browser: friendlyBrowser(),
+    email: profile ? profile.email : '',
+    name: profile ? profile.name : '',
+    countOpen: countOpen !== false }).catch(function () {});
 }
 function readNoticeIds() { return lsGet('calvaryBible.readNotices', []) || []; }
 function unreadNoticeCount() {
@@ -1774,7 +1794,7 @@ function setupAccount() {
   fetchNotices();
   setInterval(fetchNotices, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { fetchNotices(); pingApp(); }
+    if (!document.hidden) { fetchNotices(); pingApp(false); }
   });
 }
 

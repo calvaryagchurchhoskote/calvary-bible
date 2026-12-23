@@ -11,6 +11,7 @@ var appStats = null;
 var sentNotices = [];
 var adminNotifications = [];
 var adminUnread = 0;
+var deviceFilter = 'all';
 
 function $(id) { return document.getElementById(id); }
 function esc(v) {
@@ -232,6 +233,7 @@ function renderStats() {
   if (!appStats) {
     grid.innerHTML = '<p class="empty-note">Stats not available yet — redeploy the Apps Script backend (new version), then Refresh.</p>';
     if (note) note.textContent = '';
+    renderDevices();
     return;
   }
   function card(n, label) {
@@ -247,6 +249,57 @@ function renderStats() {
   if (note) note.textContent = 'Counting since tracking started (' +
     (appStats.trackingSince || '') + '). Installs before this version cannot be counted. ' +
     '"Installed" = opened the installed app; "Using" = opened the app in that period.';
+  renderDevices();
+}
+function deviceStatus(d) {
+  if (d.noDeviceYet) return '✝ Registered · app not opened yet on a tracked device';
+  var bits = [d.installed ? '📱 Installed' : '🌐 Not installed (browser)'];
+  bits.push(d.activeToday ? '🟢 Using today' :
+    d.active7Days ? '📅 Used in last 7 days' : '⚪ Not used in last 7 days');
+  bits.push(d.loggedIn ? '🔓 Logged in' : '🔒 Not logged in');
+  return bits.join(' · ');
+}
+function renderDevices() {
+  var box = $('deviceList'); if (!box) return;
+  var list = (appStats && Array.isArray(appStats.devices)) ? appStats.devices : null;
+  if (!list) {
+    box.innerHTML = '<p class="empty-note">Full details not available yet — redeploy the Apps Script backend (new version), then Refresh.</p>';
+    if ($('deviceCount')) $('deviceCount').textContent = '';
+    return;
+  }
+  var q = ($('deviceSearch') ? $('deviceSearch').value : '').trim().toLowerCase();
+  var filteredList = list.filter(function (d) {
+    if (deviceFilter === 'installed' && !d.installed) return false;
+    if (deviceFilter === 'notInstalled' && d.installed) return false;
+    if (deviceFilter === 'today' && !d.activeToday) return false;
+    if (deviceFilter === 'week' && !d.active7Days) return false;
+    if (!q) return true;
+    return [d.name, d.email, d.mobile, d.platform, d.browser, d.deviceId]
+      .join(' ').toLowerCase().indexOf(q) !== -1;
+  });
+  if ($('deviceCount')) $('deviceCount').textContent =
+    filteredList.length + ' / ' + list.length;
+  if (!filteredList.length) {
+    box.innerHTML = '<p class="empty-note">No devices / believers match. Details appear after believers open the updated app.</p>';
+    return;
+  }
+  box.innerHTML = filteredList.map(function (d) {
+    function row(label, value) {
+      return value ? '<p><span class="label">' + label + ':</span> ' + esc(value) + '</p>' : '';
+    }
+    var title = d.name || d.email || 'Unknown device';
+    return '<article class="believer device-card"><h3>' + esc(title) + '</h3>' +
+      '<p class="meta">' + esc(deviceStatus(d)) + '</p>' +
+      row('Email', d.email) + row('Mobile', d.mobile) +
+      row('Installed', d.installed ? 'Yes' + (d.installedAt ? ' · ' + d.installedAt : '') : 'No') +
+      row('First opened', d.firstSeen) +
+      row('Last used', d.lastSeen) +
+      row('Total opens', d.openCount ? String(d.openCount) : '') +
+      row('Phone / device', d.platform) + row('Browser', d.browser) +
+      row('Registered', d.registeredDate) +
+      (d.deviceId ? '<p class="meta">Device ID: ' + esc(String(d.deviceId).slice(0, 14)) + '…</p>' : '') +
+      '</article>';
+  }).join('');
 }
 function renderAdminNotifs() {
   var box = $('adminNotifList'); if (!box) return;
@@ -329,6 +382,16 @@ function initAdmin() {
       });
   });
   $('prayerSearch').addEventListener('input', renderPrayers);
+  if ($('deviceSearch')) $('deviceSearch').addEventListener('input', renderDevices);
+  Array.prototype.forEach.call(document.querySelectorAll('.device-filter'), function (btn) {
+    btn.addEventListener('click', function () {
+      deviceFilter = btn.getAttribute('data-filter') || 'all';
+      Array.prototype.forEach.call(document.querySelectorAll('.device-filter'), function (b) {
+        b.classList.toggle('is-active', b === btn);
+      });
+      renderDevices();
+    });
+  });
   $('csvBtn').addEventListener('click', downloadCsv);
   $('refreshBtn').addEventListener('click', function () {
     var pw = sessionPassword();
@@ -341,6 +404,7 @@ function initAdmin() {
     $('believerList').innerHTML = '';
     $('birthdayList').innerHTML = '';
     $('prayerList').innerHTML = '';
+    if ($('deviceList')) $('deviceList').innerHTML = '';
     $('adminPassword').value = '';
     $('panelCard').hidden = true;
     $('loginCard').hidden = false;
@@ -356,5 +420,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseDob: parseDob, upcomingBirthdays: upcomingBirthdays };
+  module.exports = { parseDob: parseDob, upcomingBirthdays: upcomingBirthdays, deviceStatus: deviceStatus };
 }

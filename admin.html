@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#5b1a24">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=21">
-<link rel="stylesheet" href="admin.css?v=22">
+<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="admin.css?v=24">
 </head>
 <body>
 <header class="app-header">
@@ -47,6 +47,16 @@
     <h2 class="admin-section-title">📊 App installs &amp; usage</h2>
     <div id="statsGrid" class="stats-grid"></div>
     <p id="statsNote" class="empty-note"></p>
+    <h3>📋 Full details — installed &amp; using <span id="deviceCount" class="count-badge"></span></h3>
+    <input id="deviceSearch" type="search" placeholder="Search name, email, mobile, phone type…" aria-label="Search device details">
+    <div class="panel-actions device-filters" role="group" aria-label="Filter device details">
+      <button class="reg-btn secondary device-filter is-active" type="button" data-filter="all">All</button>
+      <button class="reg-btn secondary device-filter" type="button" data-filter="installed">📱 Installed</button>
+      <button class="reg-btn secondary device-filter" type="button" data-filter="today">🟢 Using today</button>
+      <button class="reg-btn secondary device-filter" type="button" data-filter="week">📅 Last 7 days</button>
+      <button class="reg-btn secondary device-filter" type="button" data-filter="notInstalled">Not installed</button>
+    </div>
+    <div id="deviceList" class="believer-list"></div>
 
     <h2 class="admin-section-title">🔔 Admin notifications <span id="adminNotifCount" class="count-badge"></span></h2>
     <div class="panel-actions"><button id="markReadBtn" class="reg-btn secondary" type="button">Mark all read</button></div>
@@ -77,6 +87,6 @@
     <div id="prayerList" class="believer-list"></div>
   </section>
 </main>
-<script src="admin.js?v=22"></script>
+<script src="admin.js?v=24"></script>
 </body>
 </html>
