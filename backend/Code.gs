@@ -23,8 +23,9 @@
  *              refreshed on use; OTP again only after logout/revoke.
  *   validateSession {sessionToken}          -> {profile} (auto-login)
  *   logoutSession {sessionToken}            -> revoke that device session
- *   appPing {deviceId,installed,platform,email?} -> install/usage counting
- *              (anonymous device id; counts start when v21 goes live)
+ *   appPing {deviceId,installed,platform,browser?,email?,name?,countOpen?}
+ *              -> install/usage counting + admin device details list
+ *              (counts start when v21 goes live; details admin-only)
  *   tts        {text,lang,gender}           -> {audioBase64,mime}
  *              AI natural voice proxy (Google Cloud Text-to-Speech).
  *              Requires Script Property GOOGLE_TTS_API_KEY (set in
@@ -65,7 +66,8 @@ var PRAYER_DRIVE_FOLDER = 'Calvary Bible Prayer Requests';
 var OTP_HEADERS = ['Email', 'OTP Hash', 'Created At', 'Expires At', 'Attempts', 'Last Sent At'];
 var NOTICE_HEADERS = ['ID', 'Date', 'Title', 'Message'];
 var DEVICE_HEADERS = ['Device ID', 'First Seen', 'Last Seen', 'Installed',
-  'Installed At', 'Platform', 'Believer Email'];
+  'Installed At', 'Platform', 'Believer Email', 'Believer Name',
+  'Open Count', 'Browser']; // last 3 appended v24: existing rows stay valid
 var SESSION_EXPIRY_MS = 365 * 24 * 60 * 60 * 1000; // believer login stays 1 year
 var SESSION_HEADERS = ['Token Hash', 'Email', 'Created At', 'Expires At',
   'Last Used At', 'Device ID'];
@@ -701,6 +703,9 @@ function appPing_(body) {
   }
   var installed = body.installed === true;
   var platform = clip(body.platform, 60);
+  var browser = clip(body.browser, 60);
+  var name = clip(body.name, 80);
+  var countOpen = body.countOpen !== false;
   var email = cleanEmail(body.email);
   if (email && !validEmail(email)) email = '';
   var lock = LockService.getScriptLock();
@@ -719,7 +724,7 @@ function appPing_(body) {
     }
     if (row < 0) {
       sheets.devices.appendRow([deviceId, now, now, installed ? 'Yes' : 'No',
-        installed ? now : '', platform, email]);
+        installed ? now : '', platform, email, name, countOpen ? 1 : 0, browser]);
     } else {
       var cur = sheets.devices.getRange(row, 1, 1, DEVICE_HEADERS.length).getValues()[0];
       var wasInstalled = String(cur[3]) === 'Yes';
@@ -730,6 +735,10 @@ function appPing_(body) {
       }
       if (platform) sheets.devices.getRange(row, 6).setValue(platform);
       if (email) sheets.devices.getRange(row, 7).setValue(email);
+      if (name) sheets.devices.getRange(row, 8).setValue(name);
+      if (countOpen) sheets.devices.getRange(row, 9)
+        .setValue((Number(cur[8]) || 0) + 1); // Open Count
+      if (browser) sheets.devices.getRange(row, 10).setValue(browser);
     }
     return { ok: true };
   } finally { lock.releaseLock(); }
@@ -758,6 +767,75 @@ function deviceStats_(sheet, registeredCount) {
     if (seen >= weekStart) stats.active7Days++;
   });
   return stats;
+}
+function fmtDateTime_(v) {
+  return v instanceof Date
+    ? Utilities.formatDate(v, Session.getScriptTimeZone(), 'dd-MM-yyyy hh:mm a')
+    : String(v || '');
+}
+function deviceDetails_(sheet, believers, sessionsSheet) {
+  var byEmail = {};
+  (believers || []).forEach(function (b) {
+    if (b.email) byEmail[cleanEmail(b.email)] = b;
+  });
+  var loggedInDevices = {}, loggedInEmails = {};
+  if (sessionsSheet && sessionsSheet.getLastRow() >= 2) {
+    var sRows = sessionsSheet.getRange(2, 1, sessionsSheet.getLastRow() - 1,
+      SESSION_HEADERS.length).getValues();
+    sRows.forEach(function (r) {
+      var exp = r[3] instanceof Date ? r[3].getTime() : Number(r[3] || 0);
+      if (exp > Date.now()) {
+        if (r[5]) loggedInDevices[String(r[5])] = true;
+        if (r[1]) loggedInEmails[cleanEmail(r[1])] = true;
+      }
+    });
+  }
+  var todayStart = istDayStartMs_(Date.now());
+  var weekStart = todayStart - 6 * 86400000;
+  var out = [], seenEmails = {};
+  var last = sheet.getLastRow();
+  if (last >= 2) {
+    var rows = sheet.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getValues();
+    rows.forEach(function (r) {
+      var deviceId = String(r[0] || '');
+      if (!deviceId) return;
+      var email = cleanEmail(r[6]);
+      if (email) seenEmails[email] = true;
+      var believer = email ? byEmail[email] : null;
+      var seen = r[2] instanceof Date ? r[2].getTime() : Number(r[2] || 0);
+      out.push({
+        deviceId: deviceId,
+        name: String(r[7] || '') || (believer ? believer.name : ''),
+        email: email,
+        mobile: believer ? believer.mobile : '',
+        registered: !!believer,
+        loggedIn: !!(loggedInDevices[deviceId] ||
+          (email && loggedInEmails[email])),
+        installed: String(r[3]) === 'Yes',
+        installedAt: fmtDateTime_(r[4]),
+        firstSeen: fmtDateTime_(r[1]), firstSeenTs: r[1] instanceof Date ? r[1].getTime() : 0,
+        lastSeen: fmtDateTime_(r[2]), lastSeenTs: seen,
+        activeToday: seen >= todayStart,
+        active7Days: seen >= weekStart,
+        openCount: Number(r[8]) || 0,
+        platform: String(r[5] || ''), browser: String(r[9] || '')
+      });
+    });
+  }
+  /* Registered believers with no device seen yet, so admin sees everyone. */
+  (believers || []).forEach(function (b) {
+    var email = cleanEmail(b.email);
+    if (!email || seenEmails[email]) return;
+    out.push({ deviceId: '', name: b.name || '', email: email,
+      mobile: b.mobile || '', registered: true,
+      loggedIn: !!loggedInEmails[email], installed: false, installedAt: '',
+      firstSeen: '', firstSeenTs: 0, lastSeen: '', lastSeenTs: 0,
+      activeToday: false, active7Days: false, openCount: 0,
+      platform: '', browser: '', noDeviceYet: true,
+      registeredDate: b.date || '' });
+  });
+  out.sort(function (a, b) { return b.lastSeenTs - a.lastSeenTs; });
+  return out;
 }
 function adminNotifications_(believers, prayerRequests) {
   var seenAt = Number(PropertiesService.getScriptProperties()
@@ -824,7 +902,11 @@ function adminList_(body) {
   }
   var notifs = adminNotifications_(believers, prayerRequests);
   return { ok: true, believers: believers, prayerRequests: prayerRequests,
-    stats: deviceStats_(sheets.devices, believers.length),
+    stats: (function () {
+      var st = deviceStats_(sheets.devices, believers.length);
+      st.devices = deviceDetails_(sheets.devices, believers, sheets.sessions);
+      return st;
+    })(),
     notices: readNotices_(sheets.notices),
     adminNotifications: notifs.items, unreadCount: notifs.unread };
 }
