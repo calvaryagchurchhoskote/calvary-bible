@@ -556,6 +556,26 @@ body:not(.auth-locked) .auth-gate{display:none}
 .auth-gate-note{line-height:1.6;color:var(--ink);margin:12px 0 20px}
 .auth-gate-btn{display:block;width:100%;margin-top:12px;min-height:54px;font-size:1.02rem}
 .auth-gate-offline{margin:16px 0 0;line-height:1.55;color:#8a1f1f;font-weight:700}
-.auth-overlay{z-index:160}
-#registerOverlayBody .register-card{margin:0}
+.auth-overlay{z-index:160;align-items:stretch;justify-content:center}
+/* v25: register/login sheets full-height + scrollable on phones.
+   Root cause of clipped register form: #registerCard has .bible-only,
+   which is display:none outside Bible view, so the sheet body was
+   empty and the sheet collapsed to its title at the screen bottom. */
+.auth-overlay .sheet{
+  width:100%;max-width:760px;height:100dvh;max-height:100dvh;
+  border-radius:0;padding-top:env(safe-area-inset-top);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.auth-overlay .sheet-head{flex:0 0 auto}
+.auth-overlay .sheet-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding-bottom:calc(24px + env(safe-area-inset-bottom));
+}
+#registerOverlayBody .register-card{display:block!important;margin:0}
 #registerOverlayBody .register-toggle{display:none}
+#registerOverlayBody .register-form{display:flex}
+@media (min-width:640px){
+  .auth-overlay{align-items:center;padding:18px}
+  .auth-overlay .sheet{height:auto;max-height:92dvh;border-radius:20px}
+}

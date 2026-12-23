@@ -1674,7 +1674,13 @@ function renderAccount() {
     formBox.hidden = false; profileBox.hidden = true;
   }
 }
-function openOverlay(id) { var el = $(id); if (el) el.hidden = false; }
+function openOverlay(id) {
+  var el = $(id); if (!el) return;
+  el.hidden = false;
+  /* v25: auth sheets open scrolled to top so first field is visible */
+  var body = el.querySelector('.sheet-body');
+  if (body) body.scrollTop = 0;
+}
 function closeOverlay(id) { var el = $(id); if (el) el.hidden = true; }
 
 function hasBelieverSession() {
