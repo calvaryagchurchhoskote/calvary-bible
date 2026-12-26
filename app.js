@@ -282,7 +282,7 @@ function savePrefs() {
 }
 
 
-/* ---------- festival themes (v26) ----------
+/* ---------- festival themes (v26, background effects v27) ----------
    Auto by device local date; base maroon/gold/cream outside festivals.
    Christmas Dec 1-26, New Year Dec 27-Jan 2, Palm Sunday (Easter-7),
    Good Friday (Easter-2, Fri-Sat), Easter (Sun to +7), Pentecost
@@ -389,11 +389,180 @@ function currentFestival() {
   if (state.festivalTheme === 'off') return null;
   return detectFestival(new Date());
 }
+
+/* ----- festival background effects (v27) -----
+   Christmas: gentle falling snow. New Year: crackers/fireworks bursts.
+   One fixed canvas behind app content (see .festival-fx), pointer-events
+   none, capped particles, paused when the tab is hidden, and fully off
+   for prefers-reduced-motion. Previewing Christmas/New Year in Settings
+   runs the same effect; Off / normal / other festivals stop and clear it. */
+var festivalFx = { mode: null, raf: 0, particles: [], rockets: [],
+                   canvas: null, ctx: null, w: 0, h: 0,
+                   lastTs: 0, nextLaunch: 0, listenersOn: false };
+function festivalFxMode(festivalId) {
+  if (festivalId === 'christmas') return 'snow';
+  if (festivalId === 'newyear') return 'fireworks';
+  return null;
+}
+function festivalFxReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function festivalFxState() {
+  return { mode: festivalFx.mode, running: !!festivalFx.raf,
+           particles: festivalFx.particles.length,
+           rockets: festivalFx.rockets.length };
+}
+function festivalFxResize() {
+  var fx = festivalFx;
+  if (!fx.canvas || typeof window === 'undefined') return;
+  var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  fx.w = window.innerWidth || 360; fx.h = window.innerHeight || 640;
+  fx.canvas.width = Math.round(fx.w * dpr);
+  fx.canvas.height = Math.round(fx.h * dpr);
+  if (fx.ctx) fx.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function festivalFxSnowFlake(anywhere) {
+  var fx = festivalFx;
+  return { x: Math.random() * fx.w,
+           y: anywhere ? Math.random() * fx.h : -6,
+           r: 0.8 + Math.random() * 2.1,
+           speed: 22 + Math.random() * 48,          /* px per second */
+           sway: 8 + Math.random() * 22,
+           phase: Math.random() * Math.PI * 2,
+           alpha: 0.35 + Math.random() * 0.55 };
+}
+function festivalFxInitSnow() {
+  var fx = festivalFx;
+  var count = Math.min(80, Math.max(35, Math.round(fx.w * fx.h / 16000)));
+  fx.particles = [];
+  for (var i = 0; i < count; i++) fx.particles.push(festivalFxSnowFlake(true));
+}
+var FESTIVAL_FX_COLORS = ['#ffd94d', '#ffb340', '#ff5a5a', '#ff7ac8',
+                          '#7ae08a', '#6fc3ff', '#fff3cf'];
+function festivalFxLaunch(now) {
+  var fx = festivalFx;
+  if (fx.rockets.length >= 3) return;
+  fx.rockets.push({
+    x: fx.w * (0.15 + Math.random() * 0.7), y: fx.h + 6,
+    targetY: fx.h * (0.14 + Math.random() * 0.32),
+    speed: fx.h * (0.55 + Math.random() * 0.25),
+    color: FESTIVAL_FX_COLORS[Math.floor(Math.random() * FESTIVAL_FX_COLORS.length)]
+  });
+  fx.nextLaunch = now + 900 + Math.random() * 800;
+}
+function festivalFxExplode(rocket) {
+  var fx = festivalFx;
+  var count = 36 + Math.floor(Math.random() * 19);   /* 36-54 sparks */
+  for (var i = 0; i < count && fx.particles.length < 220; i++) {
+    var angle = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+    var velocity = 55 + Math.random() * 135;
+    fx.particles.push({ x: rocket.x, y: rocket.y,
+      vx: Math.cos(angle) * velocity, vy: Math.sin(angle) * velocity,
+      life: 0, ttl: 0.9 + Math.random() * 0.8,
+      r: 1.2 + Math.random() * 1.6,
+      color: Math.random() < 0.25 ? '#fff3cf' : rocket.color });
+  }
+}
+function festivalFxFrame(ts) {
+  var fx = festivalFx;
+  fx.raf = 0;
+  if (!fx.mode || !fx.ctx) return;
+  if (typeof document !== 'undefined' && document.hidden) return; /* paused */
+  var dt = fx.lastTs ? Math.min((ts - fx.lastTs) / 1000, 0.05) : 0.016;
+  fx.lastTs = ts;
+  var ctx = fx.ctx, i, p;
+  ctx.clearRect(0, 0, fx.w, fx.h);
+  if (fx.mode === 'snow') {
+    ctx.fillStyle = '#ffffff';
+    for (i = 0; i < fx.particles.length; i++) {
+      p = fx.particles[i];
+      p.y += p.speed * dt; p.phase += dt * 1.4;
+      var x = p.x + Math.sin(p.phase) * p.sway * 0.35;
+      if (p.y > fx.h + 6) fx.particles[i] = p = festivalFxSnowFlake(false);
+      ctx.globalAlpha = p.alpha;
+      ctx.beginPath(); ctx.arc(x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if (fx.mode === 'fireworks') {
+    if (ts >= fx.nextLaunch) festivalFxLaunch(ts);
+    for (i = fx.rockets.length - 1; i >= 0; i--) {
+      var rocket = fx.rockets[i];
+      rocket.y -= rocket.speed * dt;
+      ctx.globalAlpha = 0.95; ctx.fillStyle = rocket.color;
+      ctx.beginPath(); ctx.arc(rocket.x, rocket.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.4;
+      ctx.fillRect(rocket.x - 0.7, rocket.y + 3, 1.4, 12);   /* trail */
+      if (rocket.y <= rocket.targetY) {
+        fx.rockets.splice(i, 1); festivalFxExplode(rocket);
+      }
+    }
+    for (i = fx.particles.length - 1; i >= 0; i--) {
+      p = fx.particles[i]; p.life += dt;
+      if (p.life >= p.ttl) { fx.particles.splice(i, 1); continue; }
+      p.vy += 95 * dt;                       /* gravity */
+      p.vx *= (1 - 0.9 * dt); p.vy *= (1 - 0.35 * dt);
+      var px = p.x, py = p.y;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = Math.max(0, 1 - p.life / p.ttl);
+      ctx.strokeStyle = p.color; ctx.lineWidth = p.r; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(p.x, p.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  fx.raf = requestAnimationFrame(festivalFxFrame);
+}
+function festivalFxStartLoop() {
+  var fx = festivalFx;
+  if (!fx.mode || fx.raf || festivalFxReducedMotion()) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (typeof requestAnimationFrame === 'undefined') return;
+  fx.lastTs = 0;
+  fx.raf = requestAnimationFrame(festivalFxFrame);
+}
+function stopFestivalFx() {
+  var fx = festivalFx;
+  if (fx.raf && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(fx.raf);
+  fx.raf = 0; fx.mode = null; fx.particles = []; fx.rockets = [];
+  if (fx.ctx) fx.ctx.clearRect(0, 0, fx.w, fx.h);
+}
+function syncFestivalFx(festivalId) {
+  var fx = festivalFx;
+  var mode = festivalFxMode(festivalId);
+  if (typeof document === 'undefined') { fx.mode = mode; return mode; }
+  if (!mode) { stopFestivalFx(); return null; }
+  if (!fx.canvas) {
+    fx.canvas = $('festivalFx');
+    fx.ctx = fx.canvas && fx.canvas.getContext ? fx.canvas.getContext('2d') : null;
+    if (!fx.ctx) { fx.mode = mode; return mode; }
+    festivalFxResize();
+  }
+  if (!fx.listenersOn && typeof window !== 'undefined') {
+    fx.listenersOn = true;
+    window.addEventListener('resize', festivalFxResize);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (fx.raf && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(fx.raf);
+        fx.raf = 0; fx.lastTs = 0;
+      } else festivalFxStartLoop();
+    });
+  }
+  if (fx.mode !== mode) {
+    stopFestivalFx(); fx.mode = mode;
+    if (mode === 'snow') festivalFxInitSnow();
+    else { festivalFxLaunch(0); festivalFxLaunch(0);
+           fx.nextLaunch = (typeof performance !== 'undefined' ? performance.now() : 0) + 1300; }
+  }
+  festivalFxStartLoop();
+  return mode;
+}
+
 function applyFestivalTheme() {
   var cur = currentFestival();
   if (typeof document === 'undefined' || !document.body) return cur;
   if (cur) document.body.setAttribute('data-festival', cur.id);
   else document.body.removeAttribute('data-festival');
+  syncFestivalFx(cur ? cur.id : null);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', cur ? cur.festival.themeColor : '#5b1a24');
   var splashFest = $('splashFestival');
@@ -3792,5 +3961,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods, festivalFxMode: festivalFxMode, festivalFxState: festivalFxState, syncFestivalFx: syncFestivalFx, stopFestivalFx: stopFestivalFx };
 }

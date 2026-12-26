@@ -609,3 +609,21 @@ body[data-festival="pentecost"] .festival-banner::before{content:"🔥 ✦ 🔥"
 .festival-preview-row button.is-active{background:var(--maroon);color:#fff;border-color:var(--maroon)}
 .next-festival{background:var(--selected);border:1px solid var(--gold);border-radius:12px;padding:10px 12px}
 @media (max-width:480px){.festival-banner{border-radius:14px;padding:14px 13px}}
+
+/* ===== Festival background effects (v27): Christmas snow, New Year fireworks.
+   Canvas is fixed behind app content (main/header/nav/cards/sheets paint
+   above it) and never intercepts taps. Splash/gate backgrounds go
+   translucent in these two themes so the effect shows behind their cards. */
+.festival-fx{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+main{position:relative;z-index:2}
+body[data-festival="christmas"]{background:linear-gradient(180deg,#0b2e1a 0%,#14452b 48%,#0b2e1a 100%);background-attachment:fixed}
+body[data-festival="newyear"]{background:linear-gradient(180deg,#171006 0%,#2b1c05 48%,#171006 100%);background-attachment:fixed}
+body[data-festival="christmas"] .view-title,body[data-festival="newyear"] .view-title,
+body[data-festival="christmas"] .view-subtitle,body[data-festival="newyear"] .view-subtitle,
+body[data-festival="christmas"] .app-footer,body[data-festival="newyear"] .app-footer,
+body[data-festival="christmas"] .admin-link,body[data-festival="newyear"] .admin-link{color:#f3e2c2}
+body[data-festival="christmas"] .splash,body[data-festival="newyear"] .splash{background:transparent}
+body[data-festival="christmas"] .splash-frame{background:radial-gradient(circle at 50% 28%,rgba(11,46,26,.55) 0,rgba(5,20,12,.72) 62%)}
+body[data-festival="newyear"] .splash-frame{background:radial-gradient(circle at 50% 28%,rgba(43,28,5,.5) 0,rgba(16,10,2,.7) 62%)}
+body[data-festival="christmas"] .auth-gate,body[data-festival="newyear"] .auth-gate{background:transparent}
+@media (prefers-reduced-motion:reduce){.festival-fx{display:none}}

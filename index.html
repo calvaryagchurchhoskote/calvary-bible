@@ -13,9 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=26">
+<link rel="stylesheet" href="styles.css?v=27">
 </head>
 <body class="auth-locked">
+<canvas id="festivalFx" class="festival-fx" aria-hidden="true"></canvas>
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
   <div class="splash-frame">
     <span class="splash-corner tl" aria-hidden="true"></span><span class="splash-corner tr" aria-hidden="true"></span>
@@ -506,7 +507,7 @@
           <option value="auto" selected>Auto — Christmas, Easter &amp; festivals · ಸ್ವಯಂ</option>
           <option value="off">Off — normal theme always · ಆಫ್</option>
         </select>
-        <p class="festival-note">Theme changes automatically on festival dates and returns to normal after. Preview below to see a festival theme anytime (preview ends when app is reopened).</p>
+        <p class="festival-note">Theme changes automatically on festival dates and returns to normal after. Christmas shows falling snow ❄ and New Year shows fireworks 🎆 in the background. Preview below to see a festival theme anytime (preview ends when app is reopened).</p>
         <div class="festival-preview-row" role="group" aria-label="Preview festival theme">
           <button type="button" data-festival-preview="christmas">🎄 Christmas</button>
           <button type="button" data-festival-preview="newyear">🎆 New Year</button>
@@ -527,6 +528,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
