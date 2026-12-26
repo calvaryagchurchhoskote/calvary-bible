@@ -258,7 +258,8 @@ function parseReference(input) {
 
 var state = {
   bookId: 'GEN', chapter: 1, verse: null,
-  lang: 'en-kn', fontStep: 0, voiceGender: 'auto', voiceEngine: 'phone', verses: [], headings: {}
+  lang: 'en-kn', fontStep: 0, voiceGender: 'auto', voiceEngine: 'phone',
+  festivalTheme: 'auto', festivalPreview: null, verses: [], headings: {}
 };
 
 function $(id) { return document.getElementById(id); }
@@ -275,8 +276,186 @@ function lsSet(key, value) {
 function savePrefs() {
   lsSet('calvary-bible-prefs', {
     bookId: state.bookId, chapter: state.chapter, verse: state.verse,
-    lang: state.lang, fontStep: state.fontStep, voiceGender: state.voiceGender, voiceEngine: state.voiceEngine
+    lang: state.lang, fontStep: state.fontStep, voiceGender: state.voiceGender, voiceEngine: state.voiceEngine,
+    festivalTheme: state.festivalTheme
   });
+}
+
+
+/* ---------- festival themes (v26) ----------
+   Auto by device local date; base maroon/gold/cream outside festivals.
+   Christmas Dec 1-26, New Year Dec 27-Jan 2, Palm Sunday (Easter-7),
+   Good Friday (Easter-2, Fri-Sat), Easter (Sun to +7), Pentecost
+   (Easter+49, Sat-Mon). Settings: Auto/Off persisted; preview is
+   session-only so reopening the app always returns to Auto. */
+var FESTIVALS = {
+  christmas: { id: 'christmas', icon: '🎄', nameEn: 'Christmas', nameKn: 'ಕ್ರಿಸ್ಮಸ್',
+    greetingEn: 'Merry Christmas!', greetingKn: 'ಕ್ರಿಸ್ಮಸ್ ಶುಭಾಶಯಗಳು!',
+    themeColor: '#0b2e1a', bookId: 'LUK', chapter: 2, verse: 11,
+    refEn: 'Luke 2:11', refKn: 'ಲೂಕ 2:11',
+    en: 'For there is born to you today, in David\u2019s city, a Savior, who is Christ the Lord.',
+    kn: 'ಇಂದು ದಾವೀದನ ಪಟ್ಟಣದಲ್ಲಿ ನಿಮಗಾಗಿ ರಕ್ಷಕನು ಹುಟ್ಟಿದ್ದಾನೆ; ಆತನೇ ಕ್ರಿಸ್ತನಾದ ಕರ್ತನು.' },
+  newyear: { id: 'newyear', icon: '🎆', nameEn: 'New Year', nameKn: 'ಹೊಸ ವರ್ಷ',
+    greetingEn: 'Happy New Year!', greetingKn: 'ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು!',
+    themeColor: '#2b1c05', bookId: 'JER', chapter: 29, verse: 11,
+    refEn: 'Jeremiah 29:11', refKn: 'ಯೆರೆಮೀಯ 29:11',
+    en: 'For I know the thoughts that I think toward you, says the LORD, thoughts of peace, and not of evil, to give you hope and a future.',
+    kn: 'ನಿಮ್ಮ ಬಗ್ಗೆ ನಾನು ಮಾಡಿರುವ ಯೋಚನೆಗಳು ನನಗೆ ತಿಳಿದಿವೆ; ಅವು ಕೇಡಿಗಲ್ಲ, ಶಾಂತಿಗಾಗಿ; ನಿಮಗೆ ನಿರೀಕ್ಷೆಯುಳ್ಳ ಭವಿಷ್ಯವನ್ನು ಕೊಡುವುದಕ್ಕಾಗಿವೆ ಎಂದು ಯೆಹೋವನು ಹೇಳುತ್ತಾನೆ.' },
+  palmsunday: { id: 'palmsunday', icon: '🌿', nameEn: 'Palm Sunday', nameKn: 'ಖರ್ಜೂರ ಭಾನುವಾರ',
+    greetingEn: 'Hosanna!', greetingKn: 'ಹೋಸನ್ನಾ!',
+    themeColor: '#17351d', bookId: 'JHN', chapter: 12, verse: 13,
+    refEn: 'John 12:13', refKn: 'ಯೋಹಾನ 12:13',
+    en: 'Hosanna! Blessed is he who comes in the name of the Lord, the King of Israel!',
+    kn: 'ಹೋಸನ್ನಾ! ಕರ್ತನ ಹೆಸರಿನಲ್ಲಿ ಬರುವವನು ಧನ್ಯನು, ಇಸ್ರಾಯೇಲಿನ ಅರಸನು!' },
+  goodfriday: { id: 'goodfriday', icon: '✝', nameEn: 'Good Friday', nameKn: 'ಶುಭ ಶುಕ್ರವಾರ',
+    greetingEn: 'By His wounds we are healed', greetingKn: 'ಆತನ ಗಾಯಗಳಿಂದ ನಮಗೆ ಸ್ವಸ್ಥತೆ',
+    themeColor: '#120608', bookId: 'ISA', chapter: 53, verse: 5,
+    refEn: 'Isaiah 53:5', refKn: 'ಯೆಶಾಯ 53:5',
+    en: 'But he was pierced for our transgressions. He was crushed for our iniquities. The punishment that brought our peace was on him; and by his wounds we are healed.',
+    kn: 'ಆತನು ನಮ್ಮ ದ್ರೋಹಗಳಿಗಾಗಿ ಗಾಯಗೊಂಡನು, ನಮ್ಮ ಅಧರ್ಮಗಳಿಗಾಗಿ ಜಜ್ಜಲ್ಪಟ್ಟನು; ನಮಗೆ ಶಾಂತಿಯನ್ನು ತರುವ ಶಿಕ್ಷೆಯು ಆತನ ಮೇಲೆ ಬಿತ್ತು, ಆತನ ಗಾಯಗಳಿಂದ ನಮಗೆ ಸ್ವಸ್ಥತೆ ಆಯಿತು.' },
+  easter: { id: 'easter', icon: '🌅', nameEn: 'Easter — Resurrection', nameKn: 'ಈಸ್ಟರ್ — ಪುನರುತ್ಥಾನ',
+    greetingEn: 'He is risen! Happy Easter!', greetingKn: 'ಆತನು ಎದ್ದಿದ್ದಾನೆ! ಈಸ್ಟರ್ ಶುಭಾಶಯಗಳು!',
+    themeColor: '#4a3206', bookId: 'MAT', chapter: 28, verse: 6,
+    refEn: 'Matthew 28:6', refKn: 'ಮತ್ತಾಯ 28:6',
+    en: 'He is not here, for he has risen, just like he said. Come, see the place where the Lord was lying.',
+    kn: 'ಆತನು ಇಲ್ಲಿಲ್ಲ; ತಾನು ಹೇಳಿದಂತೆಯೇ ಎದ್ದಿದ್ದಾನೆ. ಬಂದು ಕರ್ತನು ಮಲಗಿದ್ದ ಸ್ಥಳವನ್ನು ನೋಡಿರಿ.' },
+  pentecost: { id: 'pentecost', icon: '🔥', nameEn: 'Pentecost', nameKn: 'ಪೆಂತೆಕೋಸ್ತ್',
+    greetingEn: 'Filled with the Holy Spirit', greetingKn: 'ಪವಿತ್ರಾತ್ಮನಿಂದ ತುಂಬಲ್ಪಟ್ಟವರು',
+    themeColor: '#571a06', bookId: 'ACT', chapter: 2, verse: 4,
+    refEn: 'Acts 2:4', refKn: 'ಅಪೊಸ್ತಲರ ಕೃತ್ಯಗಳು 2:4',
+    en: 'They were all filled with the Holy Spirit, and began to speak with other languages, as the Spirit gave them the ability to speak.',
+    kn: 'ಅವರೆಲ್ಲರೂ ಪವಿತ್ರಾತ್ಮನಿಂದ ತುಂಬಲ್ಪಟ್ಟು, ಆತ್ಮನು ಕೊಟ್ಟಂತೆ ಬೇರೆ ಬೇರೆ ಭಾಷೆಗಳಲ್ಲಿ ಮಾತನಾಡಲು ಪ್ರಾರಂಭಿಸಿದರು.' }
+};
+
+/* Anonymous Gregorian Computus: Easter Sunday for a year (local date). */
+function easterSunday(year) {
+  var a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  var d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  var g = Math.floor((b - f + 1) / 3);
+  var h = (19 * a + b - d - g + 15) % 30;
+  var i = Math.floor(c / 4), k = c % 4;
+  var l = (32 + 2 * e + 2 * i - h - k) % 7;
+  var m = Math.floor((a + 11 * h + 22 * l) / 451);
+  var month = Math.floor((h + l - 7 * m + 114) / 31); /* 3=Mar, 4=Apr */
+  var day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+function festivalDay(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()); }
+function addFestivalDays(date, n) { var d = festivalDay(date); d.setDate(d.getDate() + n); return d; }
+/* Periods whose main day falls in `year` (New Year main day = Jan 1). */
+function festivalPeriods(year) {
+  var easter = easterSunday(year);
+  function period(id, start, end, main) {
+    return { id: id, festival: FESTIVALS[id], start: festivalDay(start),
+             end: festivalDay(end), mainDate: festivalDay(main) };
+  }
+  return [
+    period('newyear', new Date(year - 1, 11, 27), new Date(year, 0, 2), new Date(year, 0, 1)),
+    period('palmsunday', addFestivalDays(easter, -7), addFestivalDays(easter, -7), addFestivalDays(easter, -7)),
+    period('goodfriday', addFestivalDays(easter, -2), addFestivalDays(easter, -1), addFestivalDays(easter, -2)),
+    period('easter', easter, addFestivalDays(easter, 7), easter),
+    period('pentecost', addFestivalDays(easter, 48), addFestivalDays(easter, 50), addFestivalDays(easter, 49)),
+    period('christmas', new Date(year, 11, 1), new Date(year, 11, 26), new Date(year, 11, 25))
+  ];
+}
+function detectFestival(date) {
+  var today = festivalDay(date || new Date());
+  var years = [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1];
+  for (var yi = 0; yi < years.length; yi++) {
+    var periods = festivalPeriods(years[yi]);
+    for (var pi = 0; pi < periods.length; pi++) {
+      if (today >= periods[pi].start && today <= periods[pi].end) return periods[pi];
+    }
+  }
+  return null;
+}
+function nextFestival(date) {
+  var today = festivalDay(date || new Date());
+  var best = null;
+  [today.getFullYear(), today.getFullYear() + 1].forEach(function (year) {
+    festivalPeriods(year).forEach(function (per) {
+      if (per.mainDate >= today && (!best || per.mainDate < best.mainDate)) best = per;
+    });
+  });
+  if (!best) return null;
+  return { id: best.id, festival: best.festival, mainDate: best.mainDate,
+           start: best.start, end: best.end,
+           days: Math.round((best.mainDate - today) / 86400000) };
+}
+function currentFestival() {
+  if (state.festivalPreview && FESTIVALS[state.festivalPreview]) {
+    return { id: state.festivalPreview, festival: FESTIVALS[state.festivalPreview], preview: true };
+  }
+  if (state.festivalTheme === 'off') return null;
+  return detectFestival(new Date());
+}
+function applyFestivalTheme() {
+  var cur = currentFestival();
+  if (typeof document === 'undefined' || !document.body) return cur;
+  if (cur) document.body.setAttribute('data-festival', cur.id);
+  else document.body.removeAttribute('data-festival');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', cur ? cur.festival.themeColor : '#5b1a24');
+  var splashFest = $('splashFestival');
+  if (splashFest) {
+    splashFest.hidden = !cur;
+    if (cur) splashFest.textContent = cur.festival.icon + ' ' + cur.festival.greetingEn +
+      ' · ' + cur.festival.greetingKn;
+  }
+  var banner = $('festivalBanner');
+  if (banner) {
+    banner.hidden = !cur;
+    if (cur) {
+      var f = cur.festival;
+      var count = '';
+      if (cur.preview) count = '<p class="festival-count">Preview · Settings → Festival theme → Auto / Normal to return</p>';
+      else if (cur.mainDate) {
+        var days = Math.round((cur.mainDate - festivalDay(new Date())) / 86400000);
+        if (days > 0) count = '<p class="festival-count">🗓️ ' + escHtml(f.nameEn) + ' in ' + days +
+          (days === 1 ? ' day' : ' days') + ' · ' + cur.mainDate.toLocaleDateString('en-IN',
+          { weekday: 'short', day: 'numeric', month: 'short' }) + '</p>';
+        else if (days === 0) count = '<p class="festival-count">🗓️ Today · ಇಂದು</p>';
+      }
+      banner.innerHTML = '<h2>' + f.icon + ' ' + escHtml(f.greetingEn) + '</h2>' +
+        '<p lang="kn">' + escHtml(f.greetingKn) + ' · ' + escHtml(f.nameKn) + '</p>' +
+        '<p>' + escHtml(f.en) + '</p>' +
+        '<p class="festival-verse-kn" lang="kn">' + escHtml(f.kn) + '</p>' +
+        '<p class="festival-ref">' + escHtml(f.refEn) + ' · <span lang="kn">' + escHtml(f.refKn) + '</span></p>' +
+        count +
+        '<div class="card-actions"><button type="button" id="festivalOpenVerse">Open in Bible · ' +
+        '<span lang="kn">ಬೈಬಲ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ</span></button></div>';
+      var openBtn = $('festivalOpenVerse');
+      if (openBtn) openBtn.addEventListener('click', function () {
+        openRef(f.bookId, f.chapter, f.verse);
+      });
+    } else banner.innerHTML = '';
+  }
+  var sel = $('festivalThemeSelect');
+  if (sel) sel.value = state.festivalTheme === 'off' ? 'off' : 'auto';
+  document.querySelectorAll('[data-festival-preview]').forEach(function (btn) {
+    btn.classList.toggle('is-active',
+      (btn.getAttribute('data-festival-preview') || null) === state.festivalPreview);
+  });
+  return cur;
+}
+function setupFestivalTheme() {
+  var sel = $('festivalThemeSelect');
+  if (sel) sel.addEventListener('change', function () {
+    state.festivalTheme = sel.value === 'off' ? 'off' : 'auto';
+    state.festivalPreview = null;
+    savePrefs(); applyFestivalTheme();
+    toast(state.festivalTheme === 'off' ? 'Festival theme off' : 'Festival theme auto ✓');
+  });
+  document.querySelectorAll('[data-festival-preview]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      state.festivalPreview = btn.getAttribute('data-festival-preview') || null;
+      applyFestivalTheme();
+      toast(state.festivalPreview
+        ? FESTIVALS[state.festivalPreview].icon + ' ' + FESTIVALS[state.festivalPreview].nameEn + ' preview'
+        : 'Back to auto / normal theme');
+    });
+  });
+  applyFestivalTheme();
 }
 
 /* ---------- chapter fetching + caching ---------- */
@@ -1882,6 +2061,9 @@ function setupSplash() {
   }
   lsSet('calvaryBible.lastSplashVerse', splashIdx);
   var sv = SPLASH_VERSES[splashIdx];
+  var fest = currentFestival();
+  if (fest) sv = { bookId: fest.festival.bookId, chapter: fest.festival.chapter,
+    verse: fest.festival.verse, en: fest.festival.en, kn: fest.festival.kn };
   var splashLang = secondaryLang(); /* English + chosen language */
   if ($('splashVerseEn')) $('splashVerseEn').textContent = sv.en;
   if ($('splashVerseKn')) {
@@ -3173,7 +3355,13 @@ function renderEvents() {
     if (!da && !db) return 0; if (!da) return 1; if (!db) return -1;
     return da - db;
   });
-  el.innerHTML = '<h3>📅 Upcoming Events · <span lang="kn">ಮುಂಬರುವ ಕಾರ್ಯಕ್ರಮಗಳು</span></h3>' +
+  var nf = nextFestival(now);
+  var nfHtml = nf ? '<p class="next-festival">' + nf.festival.icon + ' <strong>Next festival: ' +
+    escHtml(nf.festival.nameEn) + ' · <span lang="kn">' + escHtml(nf.festival.nameKn) + '</span></strong> — ' +
+    nf.mainDate.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
+    (nf.days === 0 ? ' (today · ಇಂದು)' : ' (in ' + nf.days + (nf.days === 1 ? ' day' : ' days') + ')') +
+    '<br>' + escHtml(nf.festival.refEn) + ' · <span lang="kn">' + escHtml(nf.festival.refKn) + '</span></p>' : '';
+  el.innerHTML = '<h3>📅 Upcoming Events · <span lang="kn">ಮುಂಬರುವ ಕಾರ್ಯಕ್ರಮಗಳು</span></h3>' + nfHtml +
     (upcoming.length ? upcoming.map(function (ev, i) {
       var d = eventDateTime(ev);
       var when = d
@@ -3510,6 +3698,7 @@ function init() {
     state.voiceGender = normalizeVoiceGender(prefs.voiceGender);
     state.voiceEngine = normalizeVoiceEngine(prefs.voiceEngine);
   }
+  if (prefs && prefs.festivalTheme === 'off') state.festivalTheme = 'off';
   applyLang();
   applyFont();
 
@@ -3555,6 +3744,7 @@ function init() {
   });
   setupSearchClear();
 
+  setupFestivalTheme();
   setupSplash();
   setupViews();
   setupIndex();
@@ -3602,5 +3792,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods };
 }

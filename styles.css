@@ -579,3 +579,33 @@ body:not(.auth-locked) .auth-gate{display:none}
   .auth-overlay{align-items:center;padding:18px}
   .auth-overlay .sheet{height:auto;max-height:92dvh;border-radius:20px}
 }
+
+/* ===== Festival themes (v26) — overlay accents only; base maroon/gold/cream
+   returns automatically outside festival dates. ===== */
+:root{--festival-accent:var(--gold);--festival-banner:linear-gradient(155deg,#241016,#5b1a24 58%,#7a2634)}
+body[data-festival="christmas"]{--maroon:#17512f;--maroon-dark:#0b2e1a;--gold:#c9a24b;--selected:#fdecec;--festival-accent:#b3262e;--festival-banner:linear-gradient(155deg,#0b2e1a,#17512f 55%,#7a1f24)}
+body[data-festival="newyear"]{--maroon:#6b4210;--maroon-dark:#2b1c05;--gold:#d4af37;--selected:#fff3c4;--festival-accent:#d4af37;--festival-banner:linear-gradient(155deg,#2b1c05,#6b4210 58%,#9a7422)}
+body[data-festival="palmsunday"]{--maroon:#2e5b34;--maroon-dark:#17351d;--selected:#e6f2e4;--festival-accent:#4c8a52;--festival-banner:linear-gradient(155deg,#17351d,#2e5b34 58%,#4c8a52)}
+body[data-festival="goodfriday"]{--maroon:#2a0d12;--maroon-dark:#120608;--gold:#9a8a6a;--cream:#f7f2ea;--selected:#ece2d2;--festival-accent:#6e1420;--festival-banner:linear-gradient(155deg,#050505,#2a0d12 58%,#3f1018)}
+body[data-festival="easter"]{--maroon:#6d4c0f;--maroon-dark:#4a3206;--gold:#e3b93e;--cream:#fffdf2;--selected:#fff3c4;--festival-accent:#e3b93e;--festival-banner:linear-gradient(155deg,#4a3206,#8a6414 55%,#c9a24b)}
+body[data-festival="pentecost"]{--maroon:#8a2a0e;--maroon-dark:#571a06;--gold:#e08a2e;--cream:#fdf3e7;--selected:#fde7d2;--festival-accent:#d3541e;--festival-banner:linear-gradient(155deg,#571a06,#8a2a0e 55%,#c95a1e)}
+body[data-festival] .daily-hero{background:var(--festival-banner)}
+.festival-banner{position:relative;overflow:hidden;background:var(--festival-banner);color:#fff;border:1px solid var(--gold);border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:var(--shadow);line-height:1.55}
+.festival-banner[hidden]{display:none}
+.festival-banner::before{content:"✦ ✧ ✦ ✧ ✦";position:absolute;top:6px;right:14px;color:rgba(255,243,207,.55);letter-spacing:6px;font-size:.8rem;pointer-events:none}
+body[data-festival="christmas"] .festival-banner::before{content:"❄ ✦ ❄ ✦ ❄"}
+body[data-festival="pentecost"] .festival-banner::before{content:"🔥 ✦ 🔥"}
+.festival-banner h2{margin:0 0 4px;font-family:Georgia,"Noto Serif Kannada",serif;font-size:1.35rem;color:#fff3cf}
+.festival-banner p{margin:5px 0}
+.festival-banner .festival-verse-kn{color:#f7ead0}
+.festival-banner .festival-ref{font-weight:700;color:var(--gold-soft)}
+.festival-banner .festival-count{font-size:.88rem;color:#f3e2c2}
+.festival-banner .card-actions button{background:rgba(255,253,247,.95);color:var(--maroon-dark);border:1px solid var(--gold);border-radius:999px;padding:9px 14px;font-weight:700}
+.splash-festival{margin:12px 0 0;font-size:1.15rem;font-weight:700;color:#f2d98c;letter-spacing:.03em}
+.splash-festival[hidden]{display:none}
+.festival-note{font-size:.88rem;color:var(--muted);line-height:1.5}
+.festival-preview-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.festival-preview-row button{border:1px solid var(--border);background:var(--cream);color:var(--maroon-dark);border-radius:999px;padding:9px 13px;font-weight:700;min-height:40px}
+.festival-preview-row button.is-active{background:var(--maroon);color:#fff;border-color:var(--maroon)}
+.next-festival{background:var(--selected);border:1px solid var(--gold);border-radius:12px;padding:10px 12px}
+@media (max-width:480px){.festival-banner{border-radius:14px;padding:14px 13px}}

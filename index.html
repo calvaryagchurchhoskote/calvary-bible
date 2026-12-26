@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body class="auth-locked">
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
@@ -53,6 +53,7 @@
       <p class="splash-verse-en" id="splashVerseEn">This is the day that the LORD has made. We will rejoice and be glad in it!</p>
       <p class="splash-verse-kn" id="splashVerseKn" lang="kn">ಈ ದಿನವು ಯೆಹೋವನಿಂದಲೇ ನೇಮಕವಾದದ್ದು; ಇದರಲ್ಲಿ ನಾವು ಉಲ್ಲಾಸದಿಂದ ಆನಂದಿಸೋಣ.</p>
       <p class="splash-verse-ref" id="splashVerseRef">Psalms 118:24 · <span lang="kn">ಕೀರ್ತನೆಗಳು 118:24</span></p>
+      <p id="splashFestival" class="splash-festival" hidden></p>
       <p class="splash-verse-church">Calvary AG Church, Hoskote Malur</p>
     </div>
     <div class="splash-bottom">
@@ -123,6 +124,7 @@
 
 <main>
   <section id="viewHome" class="app-view" aria-label="Home">
+    <div id="festivalBanner" class="festival-banner" hidden></div>
     <div class="daily-hero">
       <p class="daily-kicker">✝ Verse of the Day · <span lang="kn">ಇಂದಿನ ವಚನ</span></p>
       <p id="dailyRef" class="daily-ref">Loading…</p>
@@ -498,6 +500,23 @@
       </div>
       <p><strong>Text size · <span lang="kn">ಅಕ್ಷರ ಗಾತ್ರ</span></strong></p><div id="settingsFont"></div>
       <p><strong>Read aloud · <span lang="kn">ಓದಿ ಕೇಳಿ</span></strong></p><div id="settingsRead"></div>
+      <p><strong>Festival theme · <span lang="kn">ಹಬ್ಬದ ಥೀಮ್</span></strong></p>
+      <div id="settingsFestival">
+        <select id="festivalThemeSelect" class="lang-select" aria-label="Festival theme">
+          <option value="auto" selected>Auto — Christmas, Easter &amp; festivals · ಸ್ವಯಂ</option>
+          <option value="off">Off — normal theme always · ಆಫ್</option>
+        </select>
+        <p class="festival-note">Theme changes automatically on festival dates and returns to normal after. Preview below to see a festival theme anytime (preview ends when app is reopened).</p>
+        <div class="festival-preview-row" role="group" aria-label="Preview festival theme">
+          <button type="button" data-festival-preview="christmas">🎄 Christmas</button>
+          <button type="button" data-festival-preview="newyear">🎆 New Year</button>
+          <button type="button" data-festival-preview="palmsunday">🌿 Palm Sunday</button>
+          <button type="button" data-festival-preview="goodfriday">✝ Good Friday</button>
+          <button type="button" data-festival-preview="easter">🌅 Easter</button>
+          <button type="button" data-festival-preview="pentecost">🔥 Pentecost</button>
+          <button type="button" data-festival-preview="">↩ Auto / Normal</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -508,6 +527,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>
