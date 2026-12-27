@@ -834,9 +834,9 @@ function renderVerses() {
       el.appendChild(noteEl);
     }
     el.appendChild(verseActions(v, marks));
-    el.addEventListener('click', function () { selectVerse(v.n, false); });
+    el.addEventListener('click', function () { selectVerse(v.n, false); scrollToVerse(v.n); });
     el.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVerse(v.n, false); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectVerse(v.n, false); scrollToVerse(v.n); }
     });
     frag.appendChild(el);
   });
@@ -898,7 +898,29 @@ function selectVerse(n, copy) {
 
 function scrollToVerse(n) {
   var el = $('verse-' + n);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (!el) return;
+  /* v28: reveal the whole verse card (incl. action buttons) above the
+     fixed bottom nav and below the sticky header. block:'center' left
+     the actions hidden behind the nav on phones. */
+  var reveal = function () {
+    var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (!rect || !window.innerHeight || typeof window.scrollBy !== 'function') {
+      if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    var nav = $('bottomNav');
+    var navH = nav && nav.getBoundingClientRect ? nav.getBoundingClientRect().height : 0;
+    var header = document.querySelector ? document.querySelector('.app-header') : null;
+    var topLimit = (header && header.getBoundingClientRect
+      ? header.getBoundingClientRect().height : 0) + 8;
+    var bottomLimit = window.innerHeight - navH - 12;
+    var dy = 0;
+    if (rect.bottom > bottomLimit) dy = rect.bottom - bottomLimit;
+    if (rect.top - dy < topLimit) dy = rect.top - topLimit;
+    if (Math.abs(dy) > 4) window.scrollBy({ top: dy, behavior: 'smooth' });
+  };
+  if (window.requestAnimationFrame) window.requestAnimationFrame(reveal);
+  else reveal();
 }
 
 var loadSeq = 0;

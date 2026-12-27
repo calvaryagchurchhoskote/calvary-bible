@@ -627,3 +627,49 @@ body[data-festival="christmas"] .splash-frame{background:radial-gradient(circle 
 body[data-festival="newyear"] .splash-frame{background:radial-gradient(circle at 50% 28%,rgba(43,28,5,.5) 0,rgba(16,10,2,.7) 62%)}
 body[data-festival="christmas"] .auth-gate,body[data-festival="newyear"] .auth-gate{background:transparent}
 @media (prefers-reduced-motion:reduce){.festival-fx{display:none}}
+
+/* ===== v28 fixes (2026-12-27 screenshot, Psalms 103 New Year theme) =====
+   1. Dark festival bg: chapter title / Kannada title / headings were
+      var(--maroon-dark)/muted on near-black -> invisible. Light cream/gold.
+   2. Bottom nav sat mid-screen on iPhone and verse actions hid behind it:
+      promote nav to its own composited layer, drop background-attachment:fixed
+      (iOS repaint bug with fixed elements), reserve scroll space below content.
+   3. Picker labels clipped at 390px: grid items could not shrink below
+      label min-content, pushing Verse column off the right edge. */
+html{scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+.verse,main section,.home-card,.register-card,.daily-hero,.chapter-nav{scroll-margin-bottom:calc(112px + env(safe-area-inset-bottom))}
+.bottom-nav-bar{
+  position:fixed;left:0;right:0;bottom:0;width:100%;z-index:85;
+  transform:translateZ(0);-webkit-transform:translateZ(0);will-change:transform;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.festival-fx{transform:translateZ(0);-webkit-transform:translateZ(0)}
+body[data-festival="christmas"],body[data-festival="newyear"]{background-attachment:scroll}
+.toast{bottom:calc(96px + env(safe-area-inset-bottom));z-index:95}
+body[data-festival="christmas"] .chapter-nav h2,
+body[data-festival="newyear"] .chapter-nav h2{color:#fff3cf}
+body[data-festival="christmas"] .chapter-title-kn,
+body[data-festival="newyear"] .chapter-title-kn{color:#f3e2c2}
+body[data-festival="christmas"] .heading,
+body[data-festival="newyear"] .heading{color:#f2d98c}
+body[data-festival="christmas"] .verses .loading,
+body[data-festival="newyear"] .verses .loading{color:#f3e2c2}
+body[data-festival="christmas"] .view-title,body[data-festival="newyear"] .view-title,
+body[data-festival="christmas"] .view-subtitle,body[data-festival="newyear"] .view-subtitle,
+body[data-festival="christmas"] .app-footer,body[data-festival="newyear"] .app-footer,
+body[data-festival="christmas"] .admin-link,body[data-festival="newyear"] .admin-link{color:#f3e2c2}
+/* picker row: columns may shrink, labels one line fully visible at 390px */
+.picker-row{grid-template-columns:minmax(0,1.55fr) minmax(0,.95fr) minmax(0,.8fr)}
+.picker-btn{min-width:0;width:100%;padding:7px 8px}
+.picker-label{
+  display:block;max-width:100%;white-space:nowrap;overflow:visible;
+  font-size:.62rem;letter-spacing:.02em;line-height:1.45;color:#6d5b44;
+}
+.picker-value{max-width:100%}
+.verse-picker select{min-width:0;max-width:100%}
+@media (max-width:420px){
+  .picker-row{grid-template-columns:minmax(0,1.45fr) minmax(0,.98fr) minmax(0,.82fr);gap:6px}
+  .picker-label{font-size:.6rem}
+  .picker-value{font-size:.92rem}
+}
