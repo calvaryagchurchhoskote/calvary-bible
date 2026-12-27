@@ -673,3 +673,47 @@ body[data-festival="christmas"] .admin-link,body[data-festival="newyear"] .admin
   .picker-label{font-size:.6rem}
   .picker-value{font-size:.92rem}
 }
+
+/* ===== v29 fixes (2026-12-27 screenshot, splash overlap) =====
+   Root cause: v27 made splash/gate transparent (frame rgba .5-.72) so the
+   fx canvas behind the app could show through — Home text, banner, verse
+   of the day and bottom nav all bled through the opening page.
+   Fix: splash and gate are fully opaque again. The fx canvas now starts
+   INSIDE the splash (above its solid background, below .splash-frame text)
+   and JS moves it back to <body> when the splash closes, where it returns
+   to fixed z-index:1 behind app content. Layer order while splash is open:
+   header(40) < bottom-nav(85) < gate(150) < splash bg(200)
+   < fx canvas inside splash(1) < splash frame/text(2). */
+.splash{
+  position:fixed;inset:0;z-index:200;opacity:1;isolation:isolate;
+  background:radial-gradient(circle at 50% 28%,#1b1608 0,#050505 62%);
+}
+body[data-festival="christmas"] .splash{
+  background:radial-gradient(circle at 50% 28%,#14452b 0,#0b2e1a 55%,#05140c 100%);
+}
+body[data-festival="newyear"] .splash{
+  background:radial-gradient(circle at 50% 28%,#2b1c05 0,#171006 55%,#0d0802 100%);
+}
+.splash .festival-fx.in-splash{
+  position:absolute;inset:0;width:100%;height:100%;
+  z-index:1;pointer-events:none;
+}
+.splash-frame{position:relative;z-index:2}
+/* Frame must not hide the canvas in snow/fireworks themes; the opaque
+   splash background behind the canvas provides the colour. */
+body[data-festival="christmas"] .splash-frame,
+body[data-festival="newyear"] .splash-frame{background:transparent}
+.splash.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+/* Gate: opaque festival background, solid card, no Home bleed-through.
+   Canvas (body, z-index:1) stays behind the gate after splash closes. */
+.auth-gate{position:fixed;inset:0;z-index:150;opacity:1}
+body[data-festival="christmas"] .auth-gate{
+  background:linear-gradient(160deg,#17512f 0%,#0b2e1a 100%);
+}
+body[data-festival="newyear"] .auth-gate{
+  background:linear-gradient(160deg,#6b4210 0%,#2b1c05 100%);
+}
+.auth-gate-card{position:relative;z-index:2;background:var(--cream);opacity:1}
+/* Home festival banner: one solid readable card above the fx canvas. */
+.festival-banner{position:relative;z-index:2;opacity:1;background:var(--festival-banner)}
+@media (prefers-reduced-motion:reduce){.splash .festival-fx.in-splash{display:none}}

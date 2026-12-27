@@ -2241,6 +2241,22 @@ var SPLASH_VERSES = [
     ta: 'நாம் அழிந்துபோகாமலிருக்கிறது யெகோவாவுடைய கிருபையே, அவருடைய இரக்கங்களுக்கு முடிவில்லை.' }
 ];
 
+/* v29: the fx canvas starts INSIDE the opaque splash (above its solid
+   background, below the splash frame/text) so snow/fireworks show on the
+   opening page without Home bleeding through a translucent splash.
+   When the splash closes the canvas moves back to <body>, where it sits
+   fixed behind app content as before. */
+function moveFestivalFxOutOfSplash() {
+  if (typeof document === 'undefined' || !document.body) return null;
+  var canvas = $('festivalFx');
+  if (!canvas) return null;
+  if (canvas.parentNode !== document.body) {
+    document.body.insertBefore(canvas, document.body.firstChild);
+  }
+  if (canvas.classList) canvas.classList.remove('in-splash');
+  return canvas;
+}
+
 function setupSplash() {
   var splash = $('splash');
   if (!splash) return;
@@ -2270,6 +2286,7 @@ function setupSplash() {
   function hide() {
     if (hidden) return;
     hidden = true;
+    moveFestivalFxOutOfSplash();
     splash.classList.add('is-hidden');
     splash.setAttribute('aria-hidden', 'true');
     setTimeout(function () { splash.style.display = 'none'; }, reduced ? 30 : 520);
@@ -3983,5 +4000,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods, festivalFxMode: festivalFxMode, festivalFxState: festivalFxState, syncFestivalFx: syncFestivalFx, stopFestivalFx: stopFestivalFx };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods, festivalFxMode: festivalFxMode, festivalFxState: festivalFxState, syncFestivalFx: syncFestivalFx, stopFestivalFx: stopFestivalFx, moveFestivalFxOutOfSplash: moveFestivalFxOutOfSplash };
 }
