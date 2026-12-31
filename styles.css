@@ -717,3 +717,37 @@ body[data-festival="newyear"] .auth-gate{
 /* Home festival banner: one solid readable card above the fx canvas. */
 .festival-banner{position:relative;z-index:2;opacity:1;background:var(--festival-banner)}
 @media (prefers-reduced-motion:reduce){.splash .festival-fx.in-splash{display:none}}
+
+/* ===== v30: Promise Word of 2027 (Job 42:12), Home top + More =====
+   Solid maroon/gold in every theme (incl. New Year fireworks dark bg):
+   opaque card above the fx canvas, cream text, gold frame. */
+.promise-card{
+  position:relative;z-index:2;opacity:1;cursor:pointer;
+  background:linear-gradient(155deg,#2b0d13 0%,#5b1a24 55%,#7a2634 100%);
+  color:#fff8e2;border:2px solid #c9a24b;border-radius:20px;
+  padding:20px 18px;margin-bottom:14px;box-shadow:var(--shadow);
+  outline:1px solid rgba(201,162,75,.55);outline-offset:-7px;
+  scroll-margin-bottom:calc(112px + env(safe-area-inset-bottom));
+}
+.promise-kicker{margin:0;text-align:center;color:#f2d98c;font-weight:800;letter-spacing:.05em;font-size:.92rem}
+.promise-title{
+  margin:10px 0 8px;text-align:center;color:#fff3cf;
+  font-family:Georgia,"Times New Roman","Noto Serif Kannada",serif;
+  font-size:1.35rem;line-height:1.3;
+}
+.promise-text{margin:8px 0;line-height:1.65;font-size:1.08rem;font-family:Georgia,"Times New Roman","Noto Serif Kannada",serif}
+.promise-kn{color:#f7ead0}
+.promise-church{margin:12px 0 0;text-align:right;color:#e8d5a8;font-weight:700}
+.promise-actions{justify-content:center}
+.promise-actions button{
+  border:1px solid #c9a24b;background:rgba(255,253,247,.96);color:#3f1018;
+  border-radius:999px;padding:10px 15px;font-weight:800;min-height:42px;
+}
+.promise-actions button:active{transform:scale(.97)}
+.promise-card-more{margin-top:16px;cursor:default}
+@media (max-width:480px){
+  .promise-card{border-radius:14px;padding:15px 13px}
+  .promise-title{font-size:1.18rem}
+  .promise-text{font-size:1rem}
+  .promise-actions button{padding:8px 11px;font-size:.9rem}
+}

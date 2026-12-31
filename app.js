@@ -2468,6 +2468,46 @@ function renderProgress() {
     '<p>Keep reading daily. God bless you! · ಪ್ರತಿದಿನ ಓದುತ್ತಿರಿ. ದೇವರು ಆಶೀರ್ವದಿಸಲಿ!</p>';
 }
 
+/* Promise Word of 2027 (given 2027-01-01) */
+var PROMISE_2027 = {
+  year: 2027, bookId: 'JOB', chapter: 42, verse: 12,
+  refEn: 'Job 42:12', refKn: 'ಯೋಬ 42:12',
+  en: 'So the LORD blessed the latter end of Job more than his beginning. He had fourteen thousand sheep, six thousand camels, one thousand yoke of oxen, and a thousand female donkeys.',
+  kn: 'ಯೆಹೋವನು ಯೋಬನ ಮೊದಲನೆಯ ಸ್ಥಿತಿಗಿಂತಲೂ ಅವನ ಕಡೆಯ ಸ್ಥಿತಿಯನ್ನು ಹೀಗೆ ಹೆಚ್ಚಾಗಿ ಆಶೀರ್ವದಿಸಿದನು. ಅವನಿಗೆ ಹದಿನಾಲ್ಕು ಸಾವಿರ ಕುರಿಗಳೂ, ಆರು ಸಾವಿರ ಒಂಟೆಗಳೂ, ಒಂದು ಸಾವಿರ ಜೋಡಿ ಎತ್ತುಗಳೂ, ಒಂದು ಸಾವಿರ ಹೆಣ್ಣುಕತ್ತೆಗಳೂ ಉಂಟಾದವು.',
+  church: 'Calvary AG Church, Hoskote'
+};
+function promise2027Text() {
+  return '✦ Promise Word of 2027 · 2027ರ ವಾಗ್ದಾನ ವಾಕ್ಯ ✦\n' +
+    '📖 ' + PROMISE_2027.refEn + ' · ' + PROMISE_2027.refKn + '\n' +
+    PROMISE_2027.en + '\n' + PROMISE_2027.kn + '\n' +
+    '— ' + PROMISE_2027.church;
+}
+function setupPromise2027() {
+  var open = function () { openRef(PROMISE_2027.bookId, PROMISE_2027.chapter, PROMISE_2027.verse); };
+  var copy = function () {
+    copyText(promise2027Text()).then(
+      function () { toast('Promise Word copied ✓'); },
+      function () { toast('Could not copy.'); });
+  };
+  ['promiseOpen', 'promiseOpenMore'].forEach(function (id) {
+    if ($(id)) $(id).addEventListener('click', open);
+  });
+  ['promiseCopy', 'promiseCopyMore'].forEach(function (id) {
+    if ($(id)) $(id).addEventListener('click', copy);
+  });
+  if ($('promiseShare')) $('promiseShare').addEventListener('click', function () {
+    if (navigator.share) {
+      navigator.share({ title: 'Promise Word of 2027 — Job 42:12', text: promise2027Text() }).catch(function () {});
+    } else copy();
+  });
+  /* Tapping the Home card itself (outside its buttons) also opens Job 42. */
+  var card = $('promise2027Card');
+  if (card) card.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    open();
+  });
+}
+
 /* home: daily verse + morning prayer */
 var DAILY_VERSES = [
   ['PSA',118,24],['JHN',3,16],['PHP',4,13],['ISA',41,10],['JER',29,11],
@@ -2520,6 +2560,7 @@ function dayOfYear() {
   return Math.floor((now - start) / 86400000);
 }
 function setupHome() {
+  setupPromise2027();
   var ref = DAILY_VERSES[dayOfYear() % DAILY_VERSES.length];
   dailyRefParts = ref;
   renderDaily();
@@ -4000,5 +4041,5 @@ if (typeof document !== 'undefined') {
 
 /* Exported for Node-based verification of the reference parser. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods, festivalFxMode: festivalFxMode, festivalFxState: festivalFxState, syncFestivalFx: syncFestivalFx, stopFestivalFx: stopFestivalFx, moveFestivalFxOutOfSplash: moveFestivalFxOutOfSplash };
+  module.exports = { BOOKS: BOOKS, parseReference: parseReference, parseNumberTokens: parseNumberTokens, validEmail: validEmail, validMobile: validMobile, normMobile: normMobile, PLANS: PLANS, DAILY_VERSES: DAILY_VERSES, PROMISE_2027: PROMISE_2027, promise2027Text: promise2027Text, SPLASH_VERSES: SPLASH_VERSES, QUIZ: QUIZ, FACTS: FACTS, CHURCH_INFO: CHURCH_INFO, DAILY_PRAYERS: DAILY_PRAYERS, SERMON_NOTES: SERMON_NOTES, EVENTS: EVENTS, KIDS_STORIES: KIDS_STORIES, TRANSLATIONS: TRANSLATIONS, LANG_MODES: LANG_MODES, normalizeLangMode: normalizeLangMode, normalizeVoiceGender: normalizeVoiceGender, classifyVoiceGender: classifyVoiceGender, pickVoiceFrom: pickVoiceFrom, normalizeVoiceEngine: normalizeVoiceEngine, voiceScore: voiceScore, splitTextForTts: splitTextForTts, expandSpeechItems: expandSpeechItems, extractChapter: extractChapter, loadChapter: loadChapter, FESTIVALS: FESTIVALS, easterSunday: easterSunday, detectFestival: detectFestival, nextFestival: nextFestival, festivalPeriods: festivalPeriods, festivalFxMode: festivalFxMode, festivalFxState: festivalFxState, syncFestivalFx: syncFestivalFx, stopFestivalFx: stopFestivalFx, moveFestivalFxOutOfSplash: moveFestivalFxOutOfSplash };
 }

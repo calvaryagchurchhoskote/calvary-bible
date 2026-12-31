@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body class="auth-locked">
 <div id="splash" class="splash" role="dialog" aria-label="Calvary Bible opening page" tabindex="-1">
@@ -126,6 +126,18 @@
 <main>
   <section id="viewHome" class="app-view" aria-label="Home">
     <div id="festivalBanner" class="festival-banner" hidden></div>
+    <article id="promise2027Card" class="promise-card" aria-labelledby="promise2027Title">
+      <p class="promise-kicker">✦ Promise Word of 2027 · <span lang="kn">2027ರ ವಾಗ್ದಾನ ವಾಕ್ಯ</span> ✦</p>
+      <h2 id="promise2027Title" class="promise-title">📖 Job 42:12 · <span lang="kn">ಯೋಬ 42:12</span></h2>
+      <p class="promise-text">So the LORD blessed the latter end of Job more than his beginning. He had fourteen thousand sheep, six thousand camels, one thousand yoke of oxen, and a thousand female donkeys.</p>
+      <p class="promise-text promise-kn" lang="kn">ಯೆಹೋವನು ಯೋಬನ ಮೊದಲನೆಯ ಸ್ಥಿತಿಗಿಂತಲೂ ಅವನ ಕಡೆಯ ಸ್ಥಿತಿಯನ್ನು ಹೀಗೆ ಹೆಚ್ಚಾಗಿ ಆಶೀರ್ವದಿಸಿದನು. ಅವನಿಗೆ ಹದಿನಾಲ್ಕು ಸಾವಿರ ಕುರಿಗಳೂ, ಆರು ಸಾವಿರ ಒಂಟೆಗಳೂ, ಒಂದು ಸಾವಿರ ಜೋಡಿ ಎತ್ತುಗಳೂ, ಒಂದು ಸಾವಿರ ಹೆಣ್ಣುಕತ್ತೆಗಳೂ ಉಂಟಾದವು.</p>
+      <p class="promise-church">— Calvary AG Church, Hoskote</p>
+      <div class="card-actions promise-actions">
+        <button id="promiseOpen" type="button">Open Job 42 · <span lang="kn">ಯೋಬ 42 ತೆರೆಯಿರಿ</span></button>
+        <button id="promiseCopy" type="button">Copy · <span lang="kn">ನಕಲಿಸಿ</span></button>
+        <button id="promiseShare" type="button">Share · <span lang="kn">ಹಂಚಿಕೊಳ್ಳಿ</span></button>
+      </div>
+    </article>
     <div class="daily-hero">
       <p class="daily-kicker">✝ Verse of the Day · <span lang="kn">ಇಂದಿನ ವಚನ</span></p>
       <p id="dailyRef" class="daily-ref">Loading…</p>
@@ -197,6 +209,17 @@
       <button class="home-tile" type="button" data-more-target="kidsSection">🧒<strong>Kids Stories</strong><span lang="kn">ಮಕ್ಕಳ ಕಥೆಗಳು</span></button>
       <button class="home-tile" type="button" data-more-target="offlineSection">⬇️<strong>Offline</strong><span lang="kn">ಆಫ್‌ಲೈನ್</span></button>
     </div>
+    <article id="promise2027More" class="promise-card promise-card-more" aria-labelledby="promise2027MoreTitle">
+      <p class="promise-kicker">✦ Promise Word of 2027 · <span lang="kn">2027ರ ವಾಗ್ದಾನ ವಾಕ್ಯ</span> ✦</p>
+      <h3 id="promise2027MoreTitle" class="promise-title">📖 Job 42:12 · <span lang="kn">ಯೋಬ 42:12</span></h3>
+      <p class="promise-text">So the LORD blessed the latter end of Job more than his beginning. He had fourteen thousand sheep, six thousand camels, one thousand yoke of oxen, and a thousand female donkeys.</p>
+      <p class="promise-text promise-kn" lang="kn">ಯೆಹೋವನು ಯೋಬನ ಮೊದಲನೆಯ ಸ್ಥಿತಿಗಿಂತಲೂ ಅವನ ಕಡೆಯ ಸ್ಥಿತಿಯನ್ನು ಹೀಗೆ ಹೆಚ್ಚಾಗಿ ಆಶೀರ್ವದಿಸಿದನು. ಅವನಿಗೆ ಹದಿನಾಲ್ಕು ಸಾವಿರ ಕುರಿಗಳೂ, ಆರು ಸಾವಿರ ಒಂಟೆಗಳೂ, ಒಂದು ಸಾವಿರ ಜೋಡಿ ಎತ್ತುಗಳೂ, ಒಂದು ಸಾವಿರ ಹೆಣ್ಣುಕತ್ತೆಗಳೂ ಉಂಟಾದವು.</p>
+      <p class="promise-church">— Calvary AG Church, Hoskote</p>
+      <div class="card-actions promise-actions">
+        <button id="promiseOpenMore" type="button">Open Job 42 · <span lang="kn">ಯೋಬ 42 ತೆರೆಯಿರಿ</span></button>
+        <button id="promiseCopyMore" type="button">Copy · <span lang="kn">ನಕಲಿಸಿ</span></button>
+      </div>
+    </article>
     <div id="churchSection" class="home-card feature-card"></div>
     <div id="dailyPrayerSection" class="home-card feature-card"></div>
     <div id="prayerRequestSection" class="home-card feature-card">
@@ -528,6 +551,6 @@
   <button type="button" data-view="more"><span aria-hidden="true">•••</span>More<small lang="kn">ಇನ್ನಷ್ಟು</small></button>
 </nav>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
